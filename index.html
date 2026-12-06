@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      var s = localStorage.getItem('prep_color_scheme');
+      if (s === 'light' || s === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+      if (localStorage.getItem('prep_redlight') === 'on') {
+        document.documentElement.dataset.redlight = 'on';
+      }
+    } catch (e) {}
+  </script>
+  <title>Emergency &amp; Cyber Outage Prep Kit — Offline App</title>
+  <meta name="description" content="100% offline-first home emergency &amp; cyber outage prep kit: tiered shopping checklists, pediatric dosing calculator, water disinfection timers, Go-Bag, and full reference guides.">
+  <meta name="theme-color" content="#073763">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Prep Kit">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 512 512" aria-hidden="true">
+          <defs>
+            <linearGradient id="bm-bg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#073763"/>
+              <stop offset="100%" stop-color="#134F5C"/>
+            </linearGradient>
+          </defs>
+          <rect width="512" height="512" rx="112" fill="url(#bm-bg)"/>
+          <path d="M256 96 L384 147 V250 C384 333 329 394 256 420 C183 394 128 333 128 250 V147 Z" fill="none" stroke="#F6B26B" stroke-width="24" stroke-linejoin="round"/>
+          <path d="M276 154 L196 266 H254 L236 360 L320 242 H260 Z" fill="#FFFFFF"/>
+        </svg>
+        <div class="brand-text">
+          <div class="brand-title">Outage Prep Kit</div>
+          <div class="status-line">
+            <span id="offline-dot" class="status-dot uncached" aria-hidden="true"></span>
+            <span id="offline-label">Checking offline cache…</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="desktop-nav" aria-label="Main navigation">
+        <button type="button" class="nav-btn" data-nav="start" aria-current="page">Start</button>
+        <button type="button" class="nav-btn" data-nav="shop">Shop</button>
+        <button type="button" class="nav-btn nav-crisis" data-nav="crisis">Crisis Mode</button>
+        <button type="button" class="nav-btn" data-nav="guides">Guides</button>
+        <button type="button" class="nav-btn" data-nav="card">My Card</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button type="button" id="btn-redlight" class="icon-btn" aria-pressed="false" aria-label="Toggle OLED Red-Light Blackout Mode" title="Red-Light Blackout Mode (saves battery &amp; preserves night vision)">
+          <span aria-hidden="true">🔦</span><span class="sr-only">Red-Light Mode</span>
+        </button>
+        <button type="button" id="btn-settings" class="icon-btn" aria-label="Settings, Offline Status &amp; Install">
+          <span aria-hidden="true">⚙️</span>
+          <span>Menu</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- VIEW 1: START & PERSONALIZE -->
+    <section id="view-start" class="view stack" aria-labelledby="start-h1"></section>
+
+    <!-- VIEW 2: TIERED SHOPPING LIST -->
+    <section id="view-shop" class="view" hidden aria-labelledby="shop-h1"></section>
+
+    <!-- VIEW 3: CRISIS MODE (HOTLINES, DOSING, WATER CALC, TIMERS, GO-BAG) -->
+    <section id="view-crisis" class="view stack" hidden aria-labelledby="crisis-h1"></section>
+
+    <!-- VIEW 4: FULL OFFLINE GUIDES (APPENDICES A-D) -->
+    <section id="view-guides" class="view stack" hidden aria-labelledby="guides-h1"></section>
+
+    <!-- VIEW 5: PRIVATE ON-DEVICE MED & EMERGENCY CARD -->
+    <section id="view-card" class="view stack" hidden aria-labelledby="card-h1"></section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Mobile navigation">
+    <button type="button" class="nav-item" data-nav="start" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
+      <span>Start</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="shop">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Shop</span>
+    </button>
+    <button type="button" class="nav-item nav-crisis" data-nav="crisis">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 20h20L12 2z"/><path d="M12 9v5"/><circle cx="12" cy="17.2" r="0.8" fill="currentColor"/></svg>
+      <span>Crisis</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="guides">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>Guides</span>
+    </button>
+    <button type="button" class="nav-item" data-nav="card">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h4m-4 4h10m-10 4h6"/></svg>
+      <span>My Card</span>
+    </button>
+  </nav>
+
+  <!-- NATIVE MODAL: SETTINGS, INSTALL & BACKUP -->
+  <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <div class="dialog-head">
+      <h1 id="settings-title" style="font-size:1.15rem">App Settings &amp; Offline Setup</h1>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" aria-label="Close settings">Close</button>
+      </form>
+    </div>
+    <div class="stack">
+      <div class="stack-sm">
+        <div class="field-label">Appearance</div>
+        <div class="chip-group" id="theme-controls" role="group" aria-label="Color theme">
+          <button type="button" class="chip" data-theme-val="system" aria-pressed="true">System</button>
+          <button type="button" class="chip" data-theme-val="light" aria-pressed="false">Light</button>
+          <button type="button" class="chip" data-theme-val="dark" aria-pressed="false">Dark</button>
+        </div>
+        <label class="row" style="margin-top:0.35rem;cursor:pointer;font-size:0.88rem">
+          <input type="checkbox" id="chk-redlight-modal" style="width:20px;height:20px;accent-color:var(--accent)">
+          <span><strong>OLED Red-Light Blackout Mode</strong> (zero-power black + red night vision for 3 AM baby feeds)</span>
+        </label>
+      </div>
+
+      <div class="callout info" id="install-panel">
+        <p><strong>Install to Phone Home Screen (100% Offline)</strong></p>
+        <p id="install-instructions" style="font-size:0.84rem"></p>
+        <div class="row" style="margin-top:0.5rem">
+          <button type="button" id="btn-pwa-install" class="btn-primary" hidden>Install App Now</button>
+          <button type="button" id="btn-verify-cache" class="btn-secondary">Verify Offline Cache</button>
+        </div>
+        <p id="cache-verify-out" style="font-size:0.8rem;color:var(--ink-muted);margin-top:0.35rem"></p>
+      </div>
+
+      <div class="stack-sm">
+        <div class="field-label">Sync / Backup Between Phones (Offline JSON)</div>
+        <p style="font-size:0.82rem;color:var(--ink-muted);margin:0">All checklists, household filters, timers, and your Private Med Card stay strictly on your device. Export a JSON file to back up or AirDrop/Quick Share to a partner's phone.</p>
+        <div class="row">
+          <button type="button" id="btn-export-json" class="btn-secondary">Export Backup (.json)</button>
+          <label class="btn-secondary" style="display:inline-flex;align-items:center;cursor:pointer;padding:0.5rem 0.9rem;border-radius:10px;border:1px solid var(--border-strong)">
+            Import Backup (.json)
+            <input type="file" id="input-import-json" accept="application/json,.json" class="sr-only">
+          </label>
+        </div>
+      </div>
+
+      <div class="row-between" style="border-top:1px solid var(--border);padding-top:0.75rem">
+        <a id="link-gdoc" href="#" target="_blank" rel="noopener noreferrer" style="font-size:0.84rem;font-weight:600">Open Companion Google Doc ↗</a>
+        <button type="button" id="btn-open-reset" class="btn-danger" style="font-size:0.8rem">Reset All Saved Data</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- NATIVE CONFIRMATION DIALOG FOR RESET -->
+  <dialog id="confirm-reset-dialog" aria-labelledby="reset-title">
+    <div class="dialog-head">
+      <h1 id="reset-title" style="font-size:1.1rem">Reset all saved progress?</h1>
+    </div>
+    <p style="font-size:0.88rem;margin:0 0 1rem">This clears your checked shopping items, Go-Bag checkmarks, maintenance dates, timers, and Private Med Card on this device. Export a backup first if you want to keep a copy.</p>
+    <form method="dialog" class="row" style="justify-content:flex-end">
+      <button type="submit" value="cancel" class="btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="btn-danger">Clear Device Data</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

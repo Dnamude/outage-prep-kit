@@ -1,0 +1,62 @@
+{
+  "name": "Emergency & Cyber Outage Prep Kit",
+  "short_name": "Prep Kit",
+  "description": "100% offline-first home emergency & cyber outage resilience guide: tiered shopping checklists, pediatric dosing calculator, water disinfection timers, Go-Bag, and full Appendices A–D.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#073763",
+  "theme_color": "#073763",
+  "categories": ["utilities", "lifestyle", "medical", "reference"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Crisis Mode (Dosing & Timers)",
+      "short_name": "Crisis Mode",
+      "description": "24/7 hotlines, AAP pediatric dosing calculator, water timers & Go-Bag",
+      "url": "./#crisis",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Tiered Shopping List",
+      "short_name": "Shop List",
+      "description": "Tier 0–3 checklist with verified buying links",
+      "url": "./#shop",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "My Offline Med Card",
+      "short_name": "Med Card",
+      "description": "Private on-device medication, weight & meetup card",
+      "url": "./#card",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
