@@ -98,6 +98,7 @@
   </main>
 
   <section id="fridge-sheet-print" class="fridge-sheet-print" aria-hidden="true"></section>
+  <section id="shop-list-print" class="shop-list-print" aria-hidden="true"></section>
 
   <nav class="bottom-nav" aria-label="Mobile navigation">
     <button type="button" class="nav-item" data-nav="start" aria-current="page">
@@ -287,12 +288,101 @@
     </div>
   </dialog>
 
+  <!-- NATIVE SHEET DIALOG: BUILD BUY LIST & AGENT PROMPT -->
+  <dialog id="shop-builder-dialog" class="sheet sheet-wide" closedby="any" aria-labelledby="shop-builder-title">
+    <div class="sheet-head">
+      <h1 id="shop-builder-title" class="sheet-title">🛒 Build Buy List &amp; Agent Prompt</h1>
+      <button type="button" id="btn-close-buy-builder" class="btn-secondary" aria-label="Close buy list builder">Close</button>
+    </div>
+    <div class="sheet-form">
+      <div id="shop-builder-tablist" class="buy-tablist" role="tablist" aria-label="Buy list views">
+        <button type="button" id="buy-tab-pick" class="buy-tab" role="tab" aria-selected="true" tabindex="0" data-buy-tab="pick">1. Pick Items</button>
+        <button type="button" id="buy-tab-agent" class="buy-tab" role="tab" aria-selected="false" tabindex="-1" data-buy-tab="agent">2. 🤖 Agent Prompt</button>
+        <button type="button" id="buy-tab-human" class="buy-tab" role="tab" aria-selected="false" tabindex="-1" data-buy-tab="human">3. 📝 Checklist</button>
+      </div>
+      <div class="sheet-body">
+        <div id="buy-panel-pick" role="tabpanel" aria-labelledby="buy-tab-pick">
+          <div class="buy-panel-inner">
+            <div class="buy-presets" role="group" aria-label="Quick select presets">
+              <button type="button" class="chip" data-buy-preset="tier1">Unowned Tier 1</button>
+              <button type="button" class="chip" data-buy-preset="tier1_2">Unowned Tier 1+2</button>
+              <button type="button" class="chip" data-buy-preset="tier0_agent">+ Tier 0 Agent Tasks</button>
+              <button type="button" class="chip" data-buy-preset="clear">Clear</button>
+            </div>
+            <div class="buy-filter-bar">
+              <input type="search" id="buy-search-input" class="search-input" placeholder="Search items, brands, SKUs (e.g. Sawyer, bleach, ibuprofen)…" aria-label="Search buy list items">
+              <label class="buy-hide-owned-label">
+                <input type="checkbox" id="buy-hide-owned" checked>
+                <span>Hide already owned items</span>
+              </label>
+            </div>
+            <div class="form-field buy-note-field">
+              <label for="buy-custom-note" class="field-label">Custom Notes, Sizes, Brands or Extra Items</label>
+              <p id="buy-custom-note-hint" class="field-hint">Included in both the AI Agent Prompt and your Human Checklist (e.g. &ldquo;Diaper size 4, Enfamil NeuroPro RTF, need gluten-free crackers&rdquo;).</p>
+              <textarea id="buy-custom-note" class="buy-custom-note" rows="2" maxlength="1000" aria-describedby="buy-custom-note-hint" placeholder="Optional: exact diaper size, formula brand, allergy swaps, or extra items…"></textarea>
+            </div>
+            <div id="buy-items-container" class="stack-sm"></div>
+          </div>
+        </div>
+        <div id="buy-panel-agent" role="tabpanel" aria-labelledby="buy-tab-agent" hidden>
+          <div class="buy-panel-inner">
+            <div class="buy-prefs-card stack-sm">
+              <div class="stack-sm">
+                <div class="field-label">Preferred Stores</div>
+                <div id="buy-store-chips" class="chip-group" role="group" aria-label="Preferred stores"></div>
+              </div>
+              <div class="stack-sm">
+                <div class="field-label">Fulfillment</div>
+                <div id="buy-fulfillment-chips" class="chip-group" role="radiogroup" aria-label="Fulfillment preference"></div>
+              </div>
+              <div class="form-field buy-budget-field">
+                <label for="buy-budget-cap">Max Budget (USD, optional)</label>
+                <input type="number" id="buy-budget-cap" min="1" max="99999" step="10" inputmode="numeric" placeholder="e.g. 500">
+              </div>
+            </div>
+            <div class="buy-actions-row">
+              <span class="copy-btn-group">
+                <button type="button" id="btn-copy-agent-prompt" class="btn-primary">📋 Copy Agent Prompt</button>
+                <span id="buy-agent-copy-status" class="copy-status-pill" role="status"></span>
+              </span>
+              <button type="button" id="btn-share-agent-prompt" class="btn-secondary">📤 Share</button>
+              <button type="button" id="btn-dl-agent-prompt" class="btn-secondary">💾 Download .md</button>
+              <button type="button" id="btn-mark-owned-agent" class="btn-secondary">✓ Mark Selected Owned</button>
+            </div>
+            <p class="callout info buy-guardrail-note">🔒 <strong>Zero PII &amp; Cart-Only Guardrails:</strong> Household names, Rx numbers, diagnoses, addresses &amp; phone numbers are never included. Any AI agent using this prompt is instructed to <strong>add to cart only (STOP before checkout)</strong> and obey every ⚠️ safety ban.</p>
+            <pre id="buy-agent-prompt" class="buy-prompt-pre" tabindex="0"></pre>
+          </div>
+        </div>
+        <div id="buy-panel-human" role="tabpanel" aria-labelledby="buy-tab-human" hidden>
+          <div class="buy-panel-inner">
+            <div class="buy-actions-row">
+              <span class="copy-btn-group">
+                <button type="button" id="btn-copy-human-list" class="btn-primary">📋 Copy Checklist</button>
+                <span id="buy-human-copy-status" class="copy-status-pill" role="status"></span>
+              </span>
+              <button type="button" id="btn-print-shoplist" class="btn-secondary">🖨️ Print Shopping List</button>
+              <button type="button" id="btn-share-human-list" class="btn-secondary">📤 Share</button>
+              <button type="button" id="btn-dl-human-list" class="btn-secondary">💾 Download .txt</button>
+              <button type="button" id="btn-mark-owned-human" class="btn-secondary">✓ Mark Selected Owned</button>
+            </div>
+            <div id="buy-human-preview" class="stack-sm"></div>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-foot">
+        <span id="buy-footer-summary" class="buy-footer-summary">0 items selected</span>
+        <button type="button" id="btn-buy-next-step" class="btn-primary">Next: Agent Prompt →</button>
+      </div>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
   <script src="./state-engine.js" defer></script>
   <script src="./local-intel.js" defer></script>
   <script src="./kit-extras.js" defer></script>
+  <script src="./shop-builder.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

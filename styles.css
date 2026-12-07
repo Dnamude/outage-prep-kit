@@ -1173,6 +1173,10 @@ dialog.sheet:modal {
     border-radius: var(--radius-lg);
     border-bottom: 1px solid var(--border-strong);
   }
+  dialog.sheet.sheet-wide:modal {
+    inline-size: min(96vw, 52rem);
+    max-width: min(96vw, 52rem);
+  }
 }
 
 .sheet-form {
@@ -1181,6 +1185,7 @@ dialog.sheet:modal {
   flex: 1 1 auto;
   min-block-size: 0;
   max-block-size: inherit;
+  overflow: hidden;
 }
 
 .sheet-head {
@@ -2217,9 +2222,424 @@ dialog.photo-viewer-dialog:modal {
   text-align: center;
 }
 
-/* ==================== PRINT-ONLY FRIDGE SHEET (HIDDEN ON SCREEN) ==================== */
+/* ==================== BUY LIST & AGENT PROMPT BUILDER ==================== */
+.buy-tablist {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: inline proximity;
+  gap: 0.25rem;
+  padding: 0 1.05rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.buy-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.buy-tab {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+  font-weight: 600;
+  padding: 0.65rem 0.85rem;
+  min-block-size: var(--target-size);
+  white-space: nowrap;
+}
+.buy-tab:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+.buy-tab[aria-selected="true"] {
+  color: var(--accent-ink);
+}
+.buy-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--accent);
+}
+@media (max-width: 440px) {
+  .buy-tablist {
+    padding: 0 0.45rem;
+    gap: 0.1rem;
+  }
+  .buy-tab {
+    font-size: 0.8rem;
+    padding: 0.6rem 0.52rem;
+  }
+}
+
+#shop-builder-dialog [role="tabpanel"] {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  background: transparent;
+}
+#shop-builder-dialog [role="tabpanel"][hidden] {
+  display: none;
+}
+
+.buy-panel-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.buy-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+#shop-builder-dialog .chip {
+  min-block-size: var(--target-size);
+}
+
+.buy-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+}
+.buy-filter-bar .search-input {
+  flex: 1 1 220px;
+}
+
+.buy-hide-owned-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  min-block-size: var(--target-size);
+}
+.buy-hide-owned-label input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
+}
+
+.buy-custom-note {
+  min-block-size: 62px;
+}
+
+.buy-tier-hdr {
+  margin-top: 0.35rem;
+  padding: 0.38rem 0.7rem;
+  border-radius: 8px;
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 0.78rem;
+}
+
+.buy-single-row,
+.buy-bucket {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.buy-single-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.5rem;
+}
+.buy-single-row.selected,
+.buy-bucket.all {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--accent-bg) 42%, var(--surface));
+}
+.buy-bucket.partial {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+.buy-single-row.owned,
+.buy-bucket.owned {
+  opacity: 0.84;
+}
+
+.buy-bucket-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.5rem;
+}
+.buy-item-main {
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+}
+.buy-item-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.buy-item-title,
+.buy-bucket-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.32;
+}
+.buy-single-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+.buy-free-pill {
+  background: var(--t0-bg);
+  color: var(--t0-ink);
+  border-color: color-mix(in srgb, var(--t0-ink) 30%, var(--border));
+}
+
+.buy-bucket-details {
+  margin-top: 0.1rem;
+  border-top: 1px dashed var(--border);
+  padding-top: 0.25rem;
+}
+.buy-bucket-summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--link);
+  cursor: pointer;
+  min-block-size: var(--target-size);
+  padding: 0.15rem 0.25rem;
+}
+.buy-bucket-summary::-webkit-details-marker {
+  display: none;
+}
+.buy-bucket-summary::before {
+  content: "";
+  inline-size: 0.95em;
+  block-size: 0.95em;
+  flex-shrink: 0;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  rotate: -90deg;
+}
+.buy-bucket-details[open] > .buy-bucket-summary::before {
+  rotate: 0deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .buy-bucket-summary::before {
+    transition: rotate 0.18s ease;
+  }
+}
+
+.buy-bucket-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.35rem;
+}
+
+.buy-sku-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.45rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.buy-sku-row.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-bg) 55%, var(--surface-2));
+}
+.buy-sku-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.buy-sku-spec {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+.buy-sku-warn {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--danger-ink);
+  line-height: 1.35;
+}
+
+.buy-qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.1rem;
+  width: fit-content;
+}
+.buy-qty-stepper button {
+  min-inline-size: var(--target-size);
+  min-block-size: var(--target-size);
+  padding: 0.2rem 0.5rem;
+  font-weight: 800;
+  font-size: 0.95rem;
+  border-radius: 6px;
+}
+.buy-qty-stepper button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.buy-qty-stepper button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.buy-qty-val {
+  padding: 0 0.35rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.buy-prefs-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 0.9rem;
+}
+.buy-budget-field {
+  max-inline-size: 16rem;
+}
+.buy-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+.copy-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.copy-status-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ok-ink);
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  border-radius: 999px;
+  padding: 0.22rem 0.6rem;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
+}
+.copy-status-pill:empty {
+  padding: 0;
+  border-width: 0;
+}
+.copy-status-pill.show {
+  opacity: 1;
+}
+.copy-status-pill.error {
+  color: var(--danger-ink);
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+}
+
+.buy-guardrail-note {
+  font-size: 0.8rem;
+  line-height: 1.4;
+  margin: 0;
+}
+.buy-prompt-pre {
+  margin: 0;
+  padding: 0.85rem 0.95rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 0.79rem;
+  line-height: 1.48;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-block-size: min(46dvh, 420px);
+  overflow-y: auto;
+  color: var(--ink);
+}
+
+.buy-human-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.buy-human-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--border);
+}
+.buy-human-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.buy-check-box {
+  font-size: 1rem;
+  line-height: 1.25;
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+.buy-human-item-body {
+  min-inline-size: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.buy-human-item-title {
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.buy-footer-summary {
+  font-size: 0.84rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  margin-inline-end: auto;
+}
+#shop-builder-dialog [aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+/* ==================== PRINT-ONLY SHEETS (HIDDEN ON SCREEN) ==================== */
 .fridge-sheet-print,
-#fridge-sheet-print {
+#fridge-sheet-print,
+.shop-list-print,
+#shop-list-print {
   display: none;
 }
 
@@ -2269,6 +2689,36 @@ dialog.photo-viewer-dialog:modal {
 :root[data-redlight="on"] .photo-viewer-img {
   filter: brightness(0.88);
 }
+:root[data-redlight="on"] .buy-tab[aria-selected="true"] {
+  color: var(--accent-ink);
+}
+:root[data-redlight="on"] .buy-tab[aria-selected="true"]::after {
+  border-block-end-color: var(--accent);
+}
+:root[data-redlight="on"] .buy-single-row.selected,
+:root[data-redlight="on"] .buy-bucket.all,
+:root[data-redlight="on"] .buy-sku-row.selected {
+  background: #1d0606;
+  border-color: #991b1b;
+}
+:root[data-redlight="on"] .buy-bucket.partial {
+  border-color: #661d1d;
+}
+:root[data-redlight="on"] .buy-prompt-pre {
+  background: #080202;
+  border-color: #5a1818;
+  color: #f07878;
+}
+:root[data-redlight="on"] .copy-status-pill {
+  background: #170808;
+  border-color: #5a1c1c;
+  color: #e87979;
+}
+:root[data-redlight="on"] .copy-status-pill.error {
+  background: #280606;
+  border-color: #7f1d1d;
+  color: #ff8080;
+}
 
 .toast {
   position: fixed;
@@ -2292,7 +2742,7 @@ dialog.photo-viewer-dialog:modal {
   .toast { bottom: 1.25rem; }
 }
 
-/* ==================== PRINT MED CARD, SHELTER TABLE & 1-PAGE FRIDGE SHEET ==================== */
+/* ==================== PRINT MED CARD, SHELTER TABLE, 1-PAGE FRIDGE SHEET & SHOPPING LIST ==================== */
 @media print {
   @page {
     size: letter portrait;
@@ -2332,7 +2782,8 @@ dialog.photo-viewer-dialog:modal {
   html[data-print-mode="fridge"] .bottom-nav,
   html[data-print-mode="fridge"] .toast,
   html[data-print-mode="fridge"] dialog,
-  html[data-print-mode="fridge"] .ios-edge-guard {
+  html[data-print-mode="fridge"] .ios-edge-guard,
+  html[data-print-mode="fridge"] #shop-list-print {
     display: none !important;
   }
   html[data-print-mode="fridge"] #fridge-sheet-print {
@@ -2478,6 +2929,126 @@ dialog.photo-viewer-dialog:modal {
     font-size: 7.7pt;
     color: #333;
     line-height: 1.25;
+  }
+
+  /* Printable Human Shopping Checklist */
+  html[data-print-mode="shoplist"] {
+    font-size: 9.5pt;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  html[data-print-mode="shoplist"] body {
+    margin: 0;
+    padding: 0 !important;
+    min-block-size: auto;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  html[data-print-mode="shoplist"] .topbar,
+  html[data-print-mode="shoplist"] .app-main,
+  html[data-print-mode="shoplist"] .bottom-nav,
+  html[data-print-mode="shoplist"] .toast,
+  html[data-print-mode="shoplist"] dialog,
+  html[data-print-mode="shoplist"] .ios-edge-guard,
+  html[data-print-mode="shoplist"] #fridge-sheet-print {
+    display: none !important;
+  }
+  html[data-print-mode="shoplist"] #shop-list-print {
+    display: block !important;
+    color: #111 !important;
+    background: #fff !important;
+    font-size: 9pt;
+    line-height: 1.32;
+  }
+  .shoplist-print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 8px;
+    border-bottom: 2px solid #111;
+    padding-bottom: 5px;
+    margin-bottom: 8px;
+  }
+  .shoplist-print-title {
+    font-size: 12.5pt;
+    font-weight: 800;
+    color: #111;
+  }
+  .shoplist-print-sub {
+    font-size: 8.8pt;
+    font-weight: 600;
+    color: #222;
+  }
+  .shoplist-print-date {
+    font-size: 8pt;
+    color: #444;
+    white-space: nowrap;
+  }
+  .shoplist-print-notes {
+    border: 1px solid #888;
+    background: #f9fafb;
+    padding: 4px 7px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+    font-size: 8.6pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .shoplist-print-group {
+    margin-bottom: 9px;
+  }
+  .shoplist-print-group-title {
+    font-size: 9.8pt;
+    font-weight: 800;
+    color: #111;
+    margin: 0 0 4px;
+    padding-bottom: 2px;
+    border-bottom: 1.5px solid #555;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .shoplist-print-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .shoplist-print-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 3px 0;
+    border-bottom: 1px dashed #ccc;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .shoplist-print-box {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border: 1.4px solid #222;
+    border-radius: 2px;
+    margin-top: 2px;
+    flex-shrink: 0;
+  }
+  .shoplist-print-row-body {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .shoplist-print-row-main {
+    font-size: 8.8pt;
+    color: #111;
+  }
+  .shoplist-print-warn {
+    font-size: 8pt;
+    font-weight: 700;
+    color: #991b1b;
+    margin-top: 1px;
+  }
+  .shoplist-print-links {
+    font-size: 7.4pt;
+    color: #444;
+    overflow-wrap: anywhere;
+    margin-top: 1px;
   }
 }
 

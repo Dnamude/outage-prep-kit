@@ -1,6 +1,6 @@
 /* Emergency & Cyber Outage Prep Kit — Offline-First App Engine (v2 UI)
    Zero external runtime dependencies; zero unsafe innerHTML; all user & API text rendered via textContent/DOM nodes.
-   Depends on: data.js (PREP_DATA), state-engine.js (PrepState), local-intel.js (PrepIntel), kit-extras.js (PREP_EXTRAS). */
+   Depends on: data.js (PREP_DATA), state-engine.js (PrepState), local-intel.js (PrepIntel), kit-extras.js (PREP_EXTRAS), shop-builder.js (PREP_SHOP_BUILDER). */
 (() => {
   'use strict';
 
@@ -8,6 +8,7 @@
   const S = window.PrepState;
   const I = window.PrepIntel;
   const X = window.PREP_EXTRAS || {};
+  const B = window.PREP_SHOP_BUILDER || {};
   if (!DATA || !S || !I) return;
 
   let state = S.loadState();
@@ -30,7 +31,15 @@
   let shutoffPhotos = {};
   const photoUrls = new Map();
   let activePhotoSlot = null;
-  let fridgePrintCleanupTimer = null;
+  let printCleanupTimer = null;
+  let reopenShopBuilderAfterPrint = false;
+  let activeBuyTab = 'pick';
+  let buySearchQuery = '';
+  let buyHideOwned = true;
+  const openBuyBuckets = new Set();
+  let buyCatalogCache = null;
+  let lastBuyCopyMsg = '';
+  const copyStatusTimers = new WeakMap();
 
   const getP = () => S.deriveProfile(state, intel, S.todayISO());
   const getReadinessEnv = () => (storageReadiness
@@ -341,6 +350,7 @@
   }
 
   function renderActiveView() {
+    buyCatalogCache = null;
     if (state.view === 'start') renderStartView();
     else if (state.view === 'shop') renderShopView();
     else if (state.view === 'crisis') renderCrisisView();
@@ -1960,10 +1970,45 @@
   }
 
   /* ==================== VIEW 2: TIERED SHOPPING LIST ==================== */
+  function ensureBuyListState() {
+    if (!state.buyList || typeof state.buyList !== 'object') {
+      state.buyList = S.normalize(state).buyList;
+    }
+    return state.buyList;
+  }
+
+  function getBuyCatalog(force = false) {
+    if (!B || typeof B.buildBuyCatalog !== 'function') {
+      return { groups: [], skuById: {}, groupById: {} };
+    }
+    if (force || !buyCatalogCache) {
+      const P = getP();
+      const alerts = S.calcAlerts(state, P, intel, S.todayISO(), getReadinessEnv());
+      buyCatalogCache = B.buildBuyCatalog(DATA, P, state, alerts);
+    }
+    return buyCatalogCache;
+  }
+
+  function getSelectedBuyCount() {
+    const bl = ensureBuyListState();
+    if (B && typeof B.summarizeSelection === 'function') {
+      return B.summarizeSelection(getBuyCatalog(), bl).totalSkus;
+    }
+    return Object.values(bl.selected || {}).filter(Boolean).length;
+  }
+
+  function syncShopBuyButton() {
+    const btn = document.getElementById('btn-open-buy-builder');
+    if (!btn) return;
+    const selCount = getSelectedBuyCount();
+    btn.textContent = selCount > 0 ? `🛒 Buy List (${selCount})` : '🛒 Build Buy List';
+  }
+
   function renderShopView() {
     const root = document.getElementById('view-shop');
     if (!root) return;
     root.replaceChildren();
+    buyCatalogCache = null;
 
     const sf = state.shopFilter;
     const tierOptions = [
@@ -1978,6 +2023,8 @@
       oninput: (e) => { state.shopFilter.query = e.target.value; persist(); renderShopListOnly(); }
     });
 
+    const selCount = getSelectedBuyCount();
+
     root.appendChild(el('div', { class: 'sticky-controls stack-sm' },
       el('div', { class: 'row-between' },
         el('h1', { id: 'shop-h1', style: 'font-size:1.25rem' }, 'Shopping List (By Tier)'),
@@ -1986,7 +2033,14 @@
           el('button', {
             type: 'button', class: 'btn-secondary', style: 'font-size:0.78rem;padding:0.3rem 0.65rem',
             onclick: () => openCustomItemDialog('shop')
-          }, '+ Add my own item')
+          }, '+ Add my own item'),
+          el('button', {
+            type: 'button',
+            id: 'btn-open-buy-builder',
+            class: 'btn-primary',
+            style: 'font-size:0.78rem;padding:0.35rem 0.7rem',
+            onclick: () => openShopBuilderDialog()
+          }, selCount > 0 ? `🛒 Buy List (${selCount})` : '🛒 Build Buy List')
         )
       ),
       el('div', { class: 'tier-tabs-scroll', role: 'group', 'aria-label': 'Filter by tier' },
@@ -2118,7 +2172,7 @@
         el('label', { class: 'check-wrap' },
           el('input', {
             type: 'checkbox', checked: isChecked, 'aria-label': 'Mark done: ' + item.title,
-            onchange: (e) => { state.checked[item.id] = e.target.checked; persist(); renderShopListOnly(); }
+            onchange: (e) => { state.checked[item.id] = e.target.checked; buyCatalogCache = null; persist(); renderShopListOnly(); }
           })
         ),
         el('div', { class: 'item-body' },
@@ -2151,6 +2205,7 @@
               onclick: () => {
                 state.custom.shopItems = state.custom.shopItems.filter((x) => x.id !== item.id);
                 delete state.checked[item.id];
+                buyCatalogCache = null;
                 persist(true);
                 renderShopListOnly();
               }
@@ -2182,6 +2237,643 @@
         )
       ));
     }
+    syncShopBuyButton();
+  }
+
+  /* ==================== BUY LIST & AGENT PROMPT BUILDER MODAL ==================== */
+  function isSafeHttpUrl(url) {
+    return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+  }
+
+  function formatScaledCost(costRange, qty, defaultQty) {
+    if (!Array.isArray(costRange) || costRange.length < 2) return '';
+    const factor = Math.max(1, Number(qty) || 1) / Math.max(1, Number(defaultQty) || 1);
+    return S.formatMoneyRange(Math.round(costRange[0] * factor), Math.round(costRange[1] * factor));
+  }
+
+  function getSkuQty(sku) {
+    const bl = ensureBuyListState();
+    const raw = bl.qty?.[sku.skuId];
+    return raw !== undefined && raw !== null ? raw : sku.defaultQty;
+  }
+
+  function updateBuySummaryUI() {
+    const bl = ensureBuyListState();
+    const cat = getBuyCatalog();
+    const sum = typeof B.summarizeSelection === 'function'
+      ? B.summarizeSelection(cat, bl)
+      : { totalSkus: 0, tier0Count: 0, purchaseCount: 0, estLo: 0, estHi: 0, completedParentIds: [] };
+
+    const footerEl = document.getElementById('buy-footer-summary');
+    if (footerEl) {
+      if (sum.totalSkus === 0) {
+        footerEl.textContent = '0 items selected';
+      } else {
+        const parts = [`${sum.totalSkus} item${sum.totalSkus === 1 ? '' : 's'} selected`];
+        if (sum.purchaseCount > 0 && sum.estHi > 0) {
+          parts.push(`est. ${S.formatMoneyRange(sum.estLo, sum.estHi)}`);
+        }
+        if (sum.tier0Count > 0) {
+          parts.push(`${sum.tier0Count} free $0`);
+        }
+        let txt = parts.join(' · ');
+        if (bl.budgetCap && sum.estLo > bl.budgetCap) {
+          txt += ` (over $${bl.budgetCap.toLocaleString('en-US')} cap)`;
+        }
+        footerEl.textContent = txt;
+      }
+    }
+
+    const empty = sum.totalSkus === 0;
+    for (const btnId of [
+      'btn-share-agent-prompt',
+      'btn-dl-agent-prompt',
+      'btn-mark-owned-agent',
+      'btn-print-shoplist',
+      'btn-share-human-list',
+      'btn-dl-human-list',
+      'btn-mark-owned-human'
+    ]) {
+      const b = document.getElementById(btnId);
+      if (!b) continue;
+      if (empty) b.setAttribute('aria-disabled', 'true');
+      else b.removeAttribute('aria-disabled');
+    }
+
+    syncShopBuyButton();
+    return sum;
+  }
+
+  function buildBuyStepper(sku, onQtyChanged) {
+    const cur = getSkuQty(sku);
+    const valSpan = el('span', { class: 'buy-qty-val' }, `${cur} ${sku.unit}`);
+    const decBtn = el('button', {
+      type: 'button',
+      'aria-label': `Decrease quantity for ${sku.name}`,
+      disabled: cur <= 1
+    }, '−');
+    const incBtn = el('button', {
+      type: 'button',
+      'aria-label': `Increase quantity for ${sku.name}`,
+      disabled: cur >= 999
+    }, '+');
+
+    const applyDelta = (delta) => {
+      const bl = ensureBuyListState();
+      const now = getSkuQty(sku);
+      const next = Math.min(999, Math.max(1, now + delta));
+      if (next === sku.defaultQty) delete bl.qty[sku.skuId];
+      else bl.qty[sku.skuId] = next;
+      persist();
+      valSpan.textContent = `${next} ${sku.unit}`;
+      decBtn.disabled = next <= 1;
+      incBtn.disabled = next >= 999;
+      if (decBtn.disabled && document.activeElement === decBtn) incBtn.focus({ preventScroll: true });
+      if (incBtn.disabled && document.activeElement === incBtn) decBtn.focus({ preventScroll: true });
+      if (onQtyChanged) onQtyChanged(next);
+      updateBuySummaryUI();
+    };
+
+    decBtn.addEventListener('click', () => applyDelta(-1));
+    incBtn.addEventListener('click', () => applyDelta(1));
+
+    return el('div', {
+      class: 'buy-qty-stepper',
+      role: 'group',
+      'aria-label': `Quantity for ${sku.name}`
+    }, decBtn, valSpan, incBtn);
+  }
+
+  function renderBuyPickerItems() {
+    const container = document.getElementById('buy-items-container');
+    if (!container) return;
+    const cat = getBuyCatalog();
+    const bl = ensureBuyListState();
+
+    const q = buySearchQuery.trim().toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const filtered = (cat.groups || []).filter((g) => {
+      if (buyHideOwned && g.owned) return false;
+      if (tokens.length) {
+        const hay = [
+          g.title, g.category, g.why,
+          ...(g.skus || []).flatMap((s) => [s.name, s.spec, s.guardrail, s.unit])
+        ].join(' ').toLowerCase();
+        if (!tokens.every((tok) => hay.includes(tok))) return false;
+      }
+      return true;
+    });
+
+    if (!filtered.length) {
+      container.replaceChildren(el('div', { class: 'callout info stack-sm' },
+        el('p', {}, q
+          ? `No items match "${buySearchQuery.trim()}". Try another keyword or uncheck "Hide already owned items".`
+          : 'All matching items for your household are already marked Owned. Uncheck "Hide already owned items" to select replacements or extras.'),
+        (q || buyHideOwned) ? el('div', { class: 'row' },
+          el('button', {
+            type: 'button',
+            class: 'btn-secondary',
+            style: 'font-size:0.8rem',
+            onclick: () => {
+              buySearchQuery = '';
+              buyHideOwned = false;
+              const sEl = document.getElementById('buy-search-input');
+              const hEl = document.getElementById('buy-hide-owned');
+              if (sEl) sEl.value = '';
+              if (hEl) hEl.checked = false;
+              renderBuyPickerItems();
+            }
+          }, 'Show all items')
+        ) : null
+      ));
+      updateBuySummaryUI();
+      return;
+    }
+
+    const tierMeta = {
+      0: ['t0', '🟣 TIER 0 · FREE ONLINE PREP & FORMS ($0 — Safe Agent Tasks)'],
+      1: ['t1', '🟠 TIER 1 · MUST BUY — Sleep-Well Baseline'],
+      2: ['t2', '🟢 TIER 2 · NICE TO BUY — Self-Sufficiency & Comfort'],
+      3: ['t3', '⚪ TIER 3 · OPTIONAL — Deep Prep & Custom Upgrades']
+    };
+
+    const byTier = { 0: [], 1: [], 2: [], 3: [] };
+    for (const g of filtered) {
+      const t = [0, 1, 2, 3].includes(g.tier) ? g.tier : 1;
+      byTier[t].push(g);
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const tierNum of [0, 1, 2, 3]) {
+      const list = byTier[tierNum];
+      if (!list.length) continue;
+      const [tcls, ttitle] = tierMeta[tierNum];
+      frag.appendChild(el('div', { class: `buy-tier-hdr tier-pill ${tcls}` }, ttitle));
+
+      for (const group of list) {
+        if (group.skus.length === 1) {
+          const sku = group.skus[0];
+          const isSel = Boolean(bl.selected[sku.skuId]);
+          const priceSpan = group.tier === 0
+            ? el('span', { class: 'tag-badge buy-free-pill' }, '$0 · Agent task')
+            : (group.costRange ? el('span', { class: 'cost-chip' }, formatScaledCost(group.costRange, getSkuQty(sku), sku.defaultQty)) : null);
+
+          const row = el('div', {
+            class: 'buy-single-row' + (isSel ? ' selected' : '') + (group.owned ? ' owned' : '')
+          });
+          const chk = el('input', {
+            type: 'checkbox',
+            checked: isSel,
+            'aria-label': `Select ${group.title}`,
+            onchange: (e) => {
+              bl.selected = B.toggleSkuSelection(sku, group, bl, e.target.checked);
+              persist();
+              row.classList.toggle('selected', e.target.checked);
+              updateBuySummaryUI();
+            }
+          });
+
+          const controlsRow = el('div', { class: 'buy-single-controls' },
+            group.tier > 0 ? buildBuyStepper(sku, (nextQty) => {
+              if (priceSpan && group.costRange) {
+                priceSpan.textContent = formatScaledCost(group.costRange, nextQty, sku.defaultQty);
+              }
+            }) : null,
+            priceSpan,
+            group.owned ? el('span', { class: 'status-pill open' }, 'Owned') : null,
+            group.tier > 0 ? el('span', { class: 'tag-badge' }, B.STORE_GROUPS?.[sku.storeGroup]?.label || sku.storeGroup) : null
+          );
+
+          row.append(
+            el('label', { class: 'check-wrap' }, chk),
+            el('div', { class: 'buy-item-main' },
+              el('div', { class: 'buy-item-title' }, group.title),
+              controlsRow,
+              sku.guardrail ? el('div', { class: 'buy-sku-warn' }, `⚠️ ${sku.guardrail}`) : null
+            )
+          );
+          frag.appendChild(row);
+        } else {
+          let gs = B.getGroupSelectionState(group, bl);
+          const bucket = el('div', {
+            class: 'buy-bucket' + (gs.state === 'all' ? ' all' : (gs.state === 'partial' ? ' partial' : '')) + (group.owned ? ' owned' : '')
+          });
+
+          const formatCountLabel = (st) => {
+            const pureChoice = group.skus.every((s) => Boolean(s.choiceGroup)) && group.choiceGroups.length === 1;
+            if (pureChoice && st.selectedCount === 1) return '1 model picked';
+            return `${st.selectedCount}/${st.totalCount} selected`;
+          };
+
+          const countBadge = el('span', { class: 'tag-badge buy-count-badge' }, formatCountLabel(gs));
+          const parentChk = el('input', {
+            type: 'checkbox',
+            checked: gs.state === 'all',
+            'aria-label': `Select ${group.title}`
+          });
+          parentChk.indeterminate = (gs.state === 'partial');
+
+          const skuCheckboxes = new Map();
+          const skuRows = new Map();
+
+          const syncBucketUI = () => {
+            gs = B.getGroupSelectionState(group, bl);
+            parentChk.checked = (gs.state === 'all');
+            parentChk.indeterminate = (gs.state === 'partial');
+            bucket.classList.toggle('all', gs.state === 'all');
+            bucket.classList.toggle('partial', gs.state === 'partial');
+            countBadge.textContent = formatCountLabel(gs);
+            for (const s of group.skus) {
+              const sChk = skuCheckboxes.get(s.skuId);
+              const sRow = skuRows.get(s.skuId);
+              const on = Boolean(bl.selected[s.skuId]);
+              if (sChk) sChk.checked = on;
+              if (sRow) sRow.classList.toggle('selected', on);
+            }
+            updateBuySummaryUI();
+          };
+
+          parentChk.addEventListener('change', (e) => {
+            bl.selected = B.toggleGroupSelection(group, bl, e.target.checked);
+            persist();
+            syncBucketUI();
+          });
+
+          const priceSpan = group.tier === 0
+            ? el('span', { class: 'tag-badge buy-free-pill' }, '$0 · Agent tasks')
+            : (group.costRange ? el('span', { class: 'cost-chip' }, S.formatMoneyRange(group.costRange[0], group.costRange[1])) : null);
+
+          const headRow = el('div', { class: 'buy-bucket-head' },
+            el('label', { class: 'check-wrap' }, parentChk),
+            el('div', { class: 'buy-item-main' },
+              el('div', { class: 'buy-item-top' },
+                el('span', { class: 'buy-bucket-title' }, group.title),
+                priceSpan
+              ),
+              el('div', { class: 'meta-strip' },
+                countBadge,
+                group.hasChoiceGroup ? el('span', { class: 'tag-badge' }, 'Pick 1 model') : null,
+                group.owned ? el('span', { class: 'status-pill open' }, 'Owned') : null
+              )
+            )
+          );
+
+          const detailsEl = el('details', {
+            class: 'buy-bucket-details',
+            open: openBuyBuckets.has(group.parentId),
+            ontoggle: (e) => {
+              if (e.currentTarget.open) openBuyBuckets.add(group.parentId);
+              else openBuyBuckets.delete(group.parentId);
+            }
+          },
+            el('summary', { class: 'buy-bucket-summary' }, `Choose exact items (${group.skus.length})`),
+            el('div', { class: 'buy-bucket-body' },
+              ...group.skus.map((sku) => {
+                const sOn = Boolean(bl.selected[sku.skuId]);
+                const sChk = el('input', {
+                  type: 'checkbox',
+                  checked: sOn,
+                  'aria-label': `Select ${sku.name}`,
+                  onchange: (e) => {
+                    bl.selected = B.toggleSkuSelection(sku, group, bl, e.target.checked);
+                    persist();
+                    syncBucketUI();
+                  }
+                });
+                const sRow = el('div', { class: 'buy-sku-row' + (sOn ? ' selected' : '') },
+                  el('label', { class: 'check-wrap' }, sChk),
+                  el('div', { class: 'buy-item-main' },
+                    el('div', { class: 'buy-sku-name' }, sku.name),
+                    el('div', { class: 'meta-strip' },
+                      sku.choiceGroup ? el('span', { class: 'tag-badge' }, 'Pick one') : null,
+                      sku.recommended ? el('span', { class: 'status-pill open' }, 'Recommended') : null,
+                      !sku.choiceGroup && sku.defaultSelect === false ? el('span', { class: 'tag-badge' }, 'Optional') : null,
+                      group.tier > 0 ? el('span', { class: 'tag-badge' }, B.STORE_GROUPS?.[sku.storeGroup]?.label || sku.storeGroup) : null
+                    ),
+                    group.tier > 0 ? buildBuyStepper(sku) : null,
+                    sku.spec ? el('div', { class: 'buy-sku-spec' }, sku.spec) : null,
+                    sku.guardrail ? el('div', { class: 'buy-sku-warn' }, `⚠️ ${sku.guardrail}`) : null
+                  )
+                );
+                skuCheckboxes.set(sku.skuId, sChk);
+                skuRows.set(sku.skuId, sRow);
+                return sRow;
+              })
+            )
+          );
+
+          bucket.append(headRow, detailsEl);
+          frag.appendChild(bucket);
+        }
+      }
+    }
+
+    container.replaceChildren(frag);
+    updateBuySummaryUI();
+  }
+
+  function renderBuyPrefsControls() {
+    const bl = ensureBuyListState();
+    const storeWrap = document.getElementById('buy-store-chips');
+    if (storeWrap) {
+      const selectedStores = new Set(bl.stores || []);
+      storeWrap.replaceChildren(
+        ...(B.PREFERRED_STORES || []).map((st) =>
+          makeCheckboxChip(st.label, selectedStores.has(st.key), (ck) => {
+            const cur = new Set(bl.stores || []);
+            if (ck) cur.add(st.key);
+            else cur.delete(st.key);
+            bl.stores = [...cur];
+            persist();
+            renderBuyPromptAndChecklistOnly();
+          }, 'buy-stores')
+        )
+      );
+    }
+
+    const fulfillWrap = document.getElementById('buy-fulfillment-chips');
+    if (fulfillWrap) {
+      const opts = [
+        { key: 'either', label: 'Either' },
+        { key: 'delivery', label: 'Delivery' },
+        { key: 'pickup', label: 'Pickup' }
+      ];
+      fulfillWrap.replaceChildren(
+        ...opts.map((opt) => el('label', { class: 'chip-input' },
+          el('input', {
+            type: 'radio',
+            name: 'buy-fulfillment',
+            value: opt.key,
+            checked: (bl.fulfillment || 'either') === opt.key,
+            onchange: () => {
+              bl.fulfillment = opt.key;
+              persist();
+              renderBuyPromptAndChecklistOnly();
+            }
+          }),
+          el('span', {}, opt.label)
+        ))
+      );
+    }
+
+    const budgetEl = document.getElementById('buy-budget-cap');
+    if (budgetEl && document.activeElement !== budgetEl) {
+      budgetEl.value = bl.budgetCap ?? '';
+    }
+  }
+
+  function renderBuyPromptAndChecklistOnly() {
+    const bl = ensureBuyListState();
+    const cat = getBuyCatalog();
+    const P = getP();
+
+    const preEl = document.getElementById('buy-agent-prompt');
+    if (preEl && typeof B.generateAgentPrompt === 'function') {
+      const promptObj = B.generateAgentPrompt(cat, bl, P, intel);
+      preEl.textContent = promptObj.text;
+    }
+
+    const previewEl = document.getElementById('buy-human-preview');
+    if (previewEl && typeof B.generateHumanChecklist === 'function') {
+      const humanObj = B.generateHumanChecklist(cat, bl, P);
+      if (!humanObj.groups.length) {
+        previewEl.replaceChildren(
+          el('div', { class: 'callout info' },
+            el('p', {}, 'No items selected yet. Go to ', el('strong', {}, '1. Pick Items'), ' and check items or tap a quick preset like ', el('strong', {}, 'Unowned Tier 1'), '.'))
+        );
+      } else {
+        const metaLines = [
+          `${humanObj.totalSkus} item${humanObj.totalSkus === 1 ? '' : 's'} (${humanObj.purchaseCount} to buy${humanObj.purchaseCount > 0 && humanObj.estHi > 0 ? `, est. ${S.formatMoneyRange(humanObj.estLo, humanObj.estHi)}` : ''}${humanObj.tier0Count > 0 ? `, ${humanObj.tier0Count} free $0` : ''})`
+        ];
+        if (bl.budgetCap) metaLines.push(`Budget Cap: $${bl.budgetCap.toLocaleString('en-US')}`);
+        if (bl.customNote) metaLines.push(`Notes: ${bl.customNote}`);
+
+        previewEl.replaceChildren(
+          el('div', { class: 'callout info stack-sm' },
+            ...metaLines.map((ln) => el('p', { style: 'font-size:0.82rem;margin:0' }, ln))
+          ),
+          ...humanObj.groups.map((g) => el('section', { class: 'card card-tight stack-sm buy-human-group' },
+            el('div', { class: 'row-between' },
+              el('strong', { style: 'font-size:0.92rem' }, `${g.icon} ${g.label}`),
+              el('span', { class: 'tag-badge' }, `${g.items.length}`)
+            ),
+            el('ul', { class: 'buy-human-list' },
+              ...g.items.map((it) => {
+                const safeLinks = (it.links || []).filter((l) => isSafeHttpUrl(l.url));
+                return el('li', { class: 'buy-human-item' },
+                  el('span', { class: 'buy-check-box', 'aria-hidden': 'true' }, '☐'),
+                  el('div', { class: 'buy-human-item-body' },
+                    el('div', { class: 'buy-human-item-title' },
+                      el('strong', {}, it.name),
+                      it.tier > 0 ? ` — ${it.qty} ${it.unit}` : ''
+                    ),
+                    it.guardrail ? el('div', { class: 'buy-sku-warn' }, `⚠️ ${it.guardrail}`) : null,
+                    safeLinks.length ? el('div', { class: 'item-actions' },
+                      ...safeLinks.map((lk) => el('a', {
+                        class: 'buy-link',
+                        href: lk.url,
+                        target: '_blank',
+                        rel: 'noopener noreferrer'
+                      }, `${lk.label} ↗`))
+                    ) : null
+                  )
+                );
+              })
+            )
+          ))
+        );
+      }
+    }
+
+    updateBuySummaryUI();
+  }
+
+  function renderBuyOutputs() {
+    renderBuyPrefsControls();
+    renderBuyPromptAndChecklistOnly();
+  }
+
+  function setBuyTab(tabKey, moveFocus = false) {
+    const valid = ['pick', 'agent', 'human'];
+    if (!valid.includes(tabKey)) tabKey = 'pick';
+    activeBuyTab = tabKey;
+
+    document.querySelectorAll('#shop-builder-tablist [role="tab"]').forEach((tab) => {
+      const isSel = tab.dataset.buyTab === tabKey;
+      tab.setAttribute('aria-selected', String(isSel));
+      tab.tabIndex = isSel ? 0 : -1;
+      if (isSel) {
+        tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (moveFocus) tab.focus();
+      }
+    });
+
+    for (const key of valid) {
+      const panel = document.getElementById('buy-panel-' + key);
+      if (panel) panel.hidden = (key !== tabKey);
+    }
+
+    if (tabKey === 'agent' || tabKey === 'human') {
+      renderBuyOutputs();
+    }
+
+    const nextBtn = document.getElementById('btn-buy-next-step');
+    if (nextBtn) {
+      if (tabKey === 'pick') nextBtn.textContent = 'Next: Agent Prompt →';
+      else if (tabKey === 'agent') nextBtn.textContent = 'Next: Checklist →';
+      else nextBtn.textContent = 'Back to Pick Items';
+    }
+
+    const sheetBody = document.querySelector('#shop-builder-dialog .sheet-body');
+    if (sheetBody) sheetBody.scrollTop = 0;
+  }
+
+  function openShopBuilderDialog() {
+    const dlg = document.getElementById('shop-builder-dialog');
+    if (!dlg) return;
+    const bl = ensureBuyListState();
+    buyCatalogCache = null;
+
+    const searchEl = document.getElementById('buy-search-input');
+    if (searchEl) searchEl.value = buySearchQuery;
+    const hideOwnedEl = document.getElementById('buy-hide-owned');
+    if (hideOwnedEl) hideOwnedEl.checked = buyHideOwned;
+    const noteEl = document.getElementById('buy-custom-note');
+    if (noteEl && document.activeElement !== noteEl) {
+      noteEl.value = bl.customNote || '';
+    }
+    const budgetEl = document.getElementById('buy-budget-cap');
+    if (budgetEl && document.activeElement !== budgetEl) {
+      budgetEl.value = bl.budgetCap ?? '';
+    }
+
+    renderBuyPickerItems();
+    renderBuyOutputs();
+    setBuyTab(activeBuyTab, false);
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function legacyCopyText(text) {
+    const previousFocus = document.activeElement;
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.setAttribute('readonly', '');
+    field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0;font-size:16px';
+    document.body.append(field);
+    field.select();
+    try { field.setSelectionRange(0, text.length); } catch {}
+    try {
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      field.remove();
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        try { previousFocus.focus({ preventScroll: true }); } catch {}
+      }
+    }
+  }
+
+  async function copyTextWithFeedback(text, statusElId) {
+    let ok = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } else {
+        ok = legacyCopyText(text);
+      }
+    } catch {
+      ok = legacyCopyText(text);
+    }
+
+    const statusEl = document.getElementById(statusElId);
+    if (!statusEl) {
+      showToast(ok ? 'Copied to clipboard' : 'Copy failed — try Download instead');
+      return ok;
+    }
+    clearTimeout(copyStatusTimers.get(statusEl));
+    let msg = ok ? 'Copied' : 'Copy failed';
+    if (msg === lastBuyCopyMsg) msg += '\u00A0';
+    lastBuyCopyMsg = msg;
+
+    statusEl.textContent = '';
+    statusEl.classList.remove('show', 'error');
+    if (!ok) statusEl.classList.add('error');
+    requestAnimationFrame(() => {
+      statusEl.textContent = msg;
+      statusEl.classList.add('show');
+    });
+    copyStatusTimers.set(statusEl, setTimeout(() => {
+      statusEl.classList.remove('show', 'error');
+      statusEl.textContent = '';
+    }, 2200));
+    return ok;
+  }
+
+  function downloadTextFile(text, filename, mime) {
+    const blob = new Blob([text], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 1500);
+    showToast(`Downloaded ${filename}`);
+  }
+
+  async function shareOrDownloadText(title, text, filename, mime) {
+    const sum = updateBuySummaryUI();
+    if (sum.totalSkus === 0) {
+      showToast('Select at least 1 item in "1. Pick Items" first');
+      return;
+    }
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title, text });
+        showToast('Shared successfully');
+        return;
+      } catch (err) {
+        if (err && (err.name === 'AbortError' || /abort/i.test(String(err.name || '')))) {
+          return;
+        }
+      }
+    }
+    downloadTextFile(text, filename, mime);
+  }
+
+  function markSelectedAsOwned() {
+    const bl = ensureBuyListState();
+    const cat = getBuyCatalog();
+    const sum = typeof B.summarizeSelection === 'function'
+      ? B.summarizeSelection(cat, bl)
+      : { totalSkus: 0, completedParentIds: [] };
+
+    if (sum.totalSkus === 0) {
+      showToast('Select at least 1 item in "1. Pick Items" first');
+      return;
+    }
+    if (!sum.completedParentIds.length) {
+      showToast('No complete items to mark Owned — partial buckets stay checked in your Buy List');
+      return;
+    }
+
+    for (const parentId of sum.completedParentIds) {
+      state.checked[parentId] = true;
+      const grp = cat.groupById?.[parentId];
+      for (const sku of (grp?.skus || [])) {
+        delete bl.selected[sku.skuId];
+      }
+    }
+    buyCatalogCache = null;
+    persist(true);
+    renderActiveView();
+    renderBuyPickerItems();
+    renderBuyOutputs();
+    showToast(`Marked ${sum.completedParentIds.length} item(s) as Owned & cleared from Buy List`);
   }
 
   /* ==================== VIEW 3: CRISIS MODE ==================== */
@@ -3220,7 +3912,7 @@
           }, '📋 Print 1-Page Fridge / Caregiver Sheet'),
           el('button', {
             type: 'button', class: 'btn-secondary', style: 'font-size:0.82rem',
-            onclick: () => { cleanupFridgePrint(); window.print(); }
+            onclick: () => { cleanupAllPrintModes(); window.print(); }
           }, '🖨️ Print Full Card'),
           el('button', {
             type: 'button', id: 'btn-share-plan-card', class: 'btn-secondary', style: 'font-size:0.82rem',
@@ -3798,30 +4490,112 @@
     );
   }
 
-  function cleanupFridgePrint() {
-    if (fridgePrintCleanupTimer) {
-      clearTimeout(fridgePrintCleanupTimer);
-      fridgePrintCleanupTimer = null;
+  function cleanupAllPrintModes() {
+    if (printCleanupTimer) {
+      clearTimeout(printCleanupTimer);
+      printCleanupTimer = null;
     }
     delete document.documentElement.dataset.printMode;
-    const sheetEl = document.getElementById('fridge-sheet-print');
-    if (sheetEl) {
-      sheetEl.setAttribute('aria-hidden', 'true');
-      sheetEl.replaceChildren();
+    const fridgeEl = document.getElementById('fridge-sheet-print');
+    if (fridgeEl) {
+      fridgeEl.setAttribute('aria-hidden', 'true');
+      fridgeEl.replaceChildren();
     }
+    const shopPrintEl = document.getElementById('shop-list-print');
+    if (shopPrintEl) {
+      shopPrintEl.setAttribute('aria-hidden', 'true');
+      shopPrintEl.replaceChildren();
+    }
+    if (reopenShopBuilderAfterPrint) {
+      reopenShopBuilderAfterPrint = false;
+      const dlg = document.getElementById('shop-builder-dialog');
+      if (dlg && !dlg.open) {
+        try { dlg.showModal(); } catch {}
+      }
+    }
+  }
+
+  function printHumanChecklist() {
+    const sum = updateBuySummaryUI();
+    if (sum.totalSkus === 0) {
+      showToast('Select at least 1 item in "1. Pick Items" first');
+      return;
+    }
+    const container = document.getElementById('shop-list-print');
+    if (!container || typeof B.generateHumanChecklist !== 'function') {
+      cleanupAllPrintModes();
+      window.print();
+      return;
+    }
+
+    cleanupAllPrintModes();
+    const bl = ensureBuyListState();
+    const cat = getBuyCatalog();
+    const P = getP();
+    const humanObj = B.generateHumanChecklist(cat, bl, P);
+
+    const dlg = document.getElementById('shop-builder-dialog');
+    if (dlg && dlg.open) {
+      reopenShopBuilderAfterPrint = true;
+      dlg.close();
+    }
+
+    const metaParts = [
+      `${P.people} ${P.people === 1 ? 'person' : 'people'} · ${P.D} days`,
+      `${humanObj.totalSkus} item(s) (${humanObj.purchaseCount} to buy${humanObj.purchaseCount > 0 && humanObj.estHi > 0 ? `, est. ${S.formatMoneyRange(humanObj.estLo, humanObj.estHi)}` : ''}${humanObj.tier0Count > 0 ? `, ${humanObj.tier0Count} free $0` : ''})`
+    ];
+    if (bl.budgetCap) metaParts.push(`Budget Cap: $${bl.budgetCap.toLocaleString('en-US')}`);
+
+    const header = el('div', { class: 'shoplist-print-header' },
+      el('div', {},
+        el('div', { class: 'shoplist-print-title' }, '🛒 OUTAGE PREP KIT — SHOPPING & ACTION CHECKLIST'),
+        el('div', { class: 'shoplist-print-sub' }, metaParts.join(' · '))
+      ),
+      el('div', { class: 'shoplist-print-date' }, `Generated ${S.todayISO()}`)
+    );
+
+    const notesNode = bl.customNote
+      ? el('div', { class: 'shoplist-print-notes' }, el('strong', {}, 'Notes: '), bl.customNote)
+      : null;
+
+    const groupsNodes = humanObj.groups.map((g) => el('section', { class: 'shoplist-print-group' },
+      el('h2', { class: 'shoplist-print-group-title' }, `${g.icon} ${g.label} (${g.items.length})`),
+      el('ul', { class: 'shoplist-print-items' },
+        ...g.items.map((it) => {
+          const safeLinks = (it.links || []).filter((l) => isSafeHttpUrl(l.url));
+          return el('li', { class: 'shoplist-print-row' },
+            el('span', { class: 'shoplist-print-box', 'aria-hidden': 'true' }),
+            el('div', { class: 'shoplist-print-row-body' },
+              el('div', { class: 'shoplist-print-row-main' },
+                el('strong', {}, it.name),
+                it.tier > 0 ? ` — ${it.qty} ${it.unit}` : ' ($0 task)'
+              ),
+              it.guardrail ? el('div', { class: 'shoplist-print-warn' }, `⚠️ ${it.guardrail}`) : null,
+              safeLinks.length ? el('div', { class: 'shoplist-print-links' },
+                safeLinks.map((l) => `${l.label}: ${l.url}`).join(' | ')
+              ) : null
+            )
+          );
+        })
+      )
+    ));
+
+    container.replaceChildren(header, notesNode, ...groupsNodes);
+    container.setAttribute('aria-hidden', 'false');
+    document.documentElement.dataset.printMode = 'shoplist';
+    window.addEventListener('afterprint', cleanupAllPrintModes, { once: true });
+    printCleanupTimer = setTimeout(cleanupAllPrintModes, 60000);
+    window.print();
   }
 
   function printFridgeSheet() {
     const container = document.getElementById('fridge-sheet-print');
     if (!container || typeof X.buildFridgeSheetData !== 'function') {
-      cleanupFridgePrint();
+      cleanupAllPrintModes();
       window.print();
       return;
     }
-    if (fridgePrintCleanupTimer) {
-      clearTimeout(fridgePrintCleanupTimer);
-      fridgePrintCleanupTimer = null;
-    }
+    cleanupAllPrintModes();
     const P = getP();
     const sheet = X.buildFridgeSheetData(state, P, intel, DATA, S.todayISO());
 
@@ -3991,8 +4765,8 @@
 
     container.setAttribute('aria-hidden', 'false');
     document.documentElement.dataset.printMode = 'fridge';
-    window.addEventListener('afterprint', cleanupFridgePrint, { once: true });
-    fridgePrintCleanupTimer = setTimeout(cleanupFridgePrint, 60000);
+    window.addEventListener('afterprint', cleanupAllPrintModes, { once: true });
+    printCleanupTimer = setTimeout(cleanupAllPrintModes, 60000);
     window.print();
   }
 
@@ -4173,10 +4947,14 @@
           intel = I.normalizeIntel(nextIntel);
           I.saveIntel(intel);
         }
+        buyCatalogCache = null;
         applyTextScale(state.prefs.textScale);
         syncSettingsUI();
         renderActiveView();
         refreshReadiness();
+        if (document.getElementById('shop-builder-dialog')?.open) {
+          openShopBuilderDialog();
+        }
         showToast(`Backup restored (${from})!`);
       } catch {
         showToast('Could not read backup file (invalid JSON or unknown format)');
@@ -4206,6 +4984,7 @@
     const customItemDlg = document.getElementById('custom-item-dialog');
     const customPlaceDlg = document.getElementById('custom-place-dialog');
     const photoViewerDlg = document.getElementById('photo-viewer-dialog');
+    const shopBuilderDlg = document.getElementById('shop-builder-dialog');
 
     document.getElementById('btn-settings')?.addEventListener('click', () => {
       syncSettingsUI();
@@ -4310,6 +5089,137 @@
       photoViewerDlg?.close();
     });
 
+    // Buy List & Agent Prompt Builder dialog wiring
+    document.getElementById('btn-close-buy-builder')?.addEventListener('click', () => {
+      shopBuilderDlg?.close('close');
+    });
+    attachDialogCloseGuards(shopBuilderDlg, () => {
+      syncShopBuyButton();
+    });
+
+    const buyTablist = document.getElementById('shop-builder-tablist');
+    if (buyTablist) {
+      const buyTabs = [...buyTablist.querySelectorAll('[role="tab"]')];
+      buyTabs.forEach((tab) => {
+        tab.addEventListener('click', () => setBuyTab(tab.dataset.buyTab, false));
+      });
+      buyTablist.addEventListener('keydown', (e) => {
+        const idx = buyTabs.indexOf(document.activeElement);
+        if (idx < 0) return;
+        let nextIdx = -1;
+        if (e.key === 'ArrowRight') nextIdx = (idx + 1) % buyTabs.length;
+        else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + buyTabs.length) % buyTabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = buyTabs.length - 1;
+        if (nextIdx >= 0) {
+          e.preventDefault();
+          setBuyTab(buyTabs[nextIdx].dataset.buyTab, true);
+        }
+      });
+    }
+
+    document.querySelectorAll('#shop-builder-dialog [data-buy-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (typeof B.applyQuickPreset !== 'function') return;
+        const preset = btn.dataset.buyPreset;
+        const cat = getBuyCatalog();
+        state.buyList = B.applyQuickPreset(cat, ensureBuyListState(), preset);
+        persist();
+        renderBuyPickerItems();
+        renderBuyOutputs();
+        const sum = updateBuySummaryUI();
+        if (preset === 'clear') showToast('Cleared buy list selections');
+        else if (sum.totalSkus === 0) showToast('All matching items are already marked Owned');
+        else if (preset === 'tier0_agent') showToast(`Added Tier 0 tasks (${sum.totalSkus} total selected)`);
+        else showToast(`Selected ${sum.totalSkus} unowned item(s)`);
+      });
+    });
+
+    document.getElementById('buy-search-input')?.addEventListener('input', (e) => {
+      buySearchQuery = e.target.value;
+      renderBuyPickerItems();
+    });
+    document.getElementById('buy-hide-owned')?.addEventListener('change', (e) => {
+      buyHideOwned = e.target.checked;
+      renderBuyPickerItems();
+    });
+    document.getElementById('buy-custom-note')?.addEventListener('input', (e) => {
+      ensureBuyListState().customNote = String(e.target.value || '').slice(0, 1000);
+      persist();
+      if (activeBuyTab !== 'pick') renderBuyPromptAndChecklistOnly();
+    });
+    document.getElementById('buy-budget-cap')?.addEventListener('input', (e) => {
+      const bl = ensureBuyListState();
+      const raw = String(e.target.value || '').trim();
+      if (!raw) {
+        bl.budgetCap = null;
+      } else {
+        const n = Number(raw);
+        bl.budgetCap = Number.isFinite(n) && n > 0 ? Math.min(99999, Math.round(n)) : null;
+      }
+      persist();
+      renderBuyPromptAndChecklistOnly();
+    });
+
+    document.getElementById('btn-copy-agent-prompt')?.addEventListener('click', () => {
+      if (typeof B.generateAgentPrompt !== 'function') return;
+      const obj = B.generateAgentPrompt(getBuyCatalog(), ensureBuyListState(), getP(), intel);
+      copyTextWithFeedback(obj.text, 'buy-agent-copy-status');
+    });
+    document.getElementById('btn-share-agent-prompt')?.addEventListener('click', () => {
+      if (typeof B.generateAgentPrompt !== 'function') return;
+      const obj = B.generateAgentPrompt(getBuyCatalog(), ensureBuyListState(), getP(), intel);
+      shareOrDownloadText(
+        'Outage Prep AI Shopping Prompt',
+        obj.text,
+        `outage-prep-agent-prompt-${S.todayISO()}.md`,
+        'text/markdown;charset=utf-8'
+      );
+    });
+    document.getElementById('btn-dl-agent-prompt')?.addEventListener('click', () => {
+      if (updateBuySummaryUI().totalSkus === 0) {
+        showToast('Select at least 1 item in "1. Pick Items" first');
+        return;
+      }
+      if (typeof B.generateAgentPrompt !== 'function') return;
+      const obj = B.generateAgentPrompt(getBuyCatalog(), ensureBuyListState(), getP(), intel);
+      downloadTextFile(obj.text, `outage-prep-agent-prompt-${S.todayISO()}.md`, 'text/markdown;charset=utf-8');
+    });
+    document.getElementById('btn-mark-owned-agent')?.addEventListener('click', markSelectedAsOwned);
+
+    document.getElementById('btn-copy-human-list')?.addEventListener('click', () => {
+      if (typeof B.generateHumanChecklist !== 'function') return;
+      const obj = B.generateHumanChecklist(getBuyCatalog(), ensureBuyListState(), getP());
+      copyTextWithFeedback(obj.plainText, 'buy-human-copy-status');
+    });
+    document.getElementById('btn-print-shoplist')?.addEventListener('click', printHumanChecklist);
+    document.getElementById('btn-share-human-list')?.addEventListener('click', () => {
+      if (typeof B.generateHumanChecklist !== 'function') return;
+      const obj = B.generateHumanChecklist(getBuyCatalog(), ensureBuyListState(), getP());
+      shareOrDownloadText(
+        'Outage Prep Shopping Checklist',
+        obj.plainText,
+        `outage-prep-shopping-list-${S.todayISO()}.txt`,
+        'text/plain;charset=utf-8'
+      );
+    });
+    document.getElementById('btn-dl-human-list')?.addEventListener('click', () => {
+      if (updateBuySummaryUI().totalSkus === 0) {
+        showToast('Select at least 1 item in "1. Pick Items" first');
+        return;
+      }
+      if (typeof B.generateHumanChecklist !== 'function') return;
+      const obj = B.generateHumanChecklist(getBuyCatalog(), ensureBuyListState(), getP());
+      downloadTextFile(obj.plainText, `outage-prep-shopping-list-${S.todayISO()}.txt`, 'text/plain;charset=utf-8');
+    });
+    document.getElementById('btn-mark-owned-human')?.addEventListener('click', markSelectedAsOwned);
+
+    document.getElementById('btn-buy-next-step')?.addEventListener('click', () => {
+      if (activeBuyTab === 'pick') setBuyTab('agent', false);
+      else if (activeBuyTab === 'agent') setBuyTab('human', false);
+      else setBuyTab('pick', false);
+    });
+
     // Preset confirmation dialog
     presetDlg?.addEventListener('close', () => {
       const rv = presetDlg.returnValue;
@@ -4344,12 +5254,16 @@
         syncThemeUI();
       } else if (e.key === S.STORAGE_KEY) {
         state = S.loadState();
+        buyCatalogCache = null;
         applyTextScale(state.prefs.textScale);
         syncSettingsUI();
         renderActiveView();
+        if (shopBuilderDlg?.open) openShopBuilderDialog();
       } else if (e.key === I.INTEL_STORAGE_KEY) {
         intel = I.loadIntel();
+        buyCatalogCache = null;
         renderActiveView();
+        if (shopBuilderDlg?.open) openShopBuilderDialog();
       }
     });
 
@@ -4391,6 +5305,13 @@
         zipProgressLog = [];
         showPresetChooser = false;
         openPlaybooks.clear();
+        openBuyBuckets.clear();
+        buySearchQuery = '';
+        buyHideOwned = true;
+        activeBuyTab = 'pick';
+        buyCatalogCache = null;
+        lastBuyCopyMsg = '';
+        reopenShopBuilderAfterPrint = false;
         shutoffPhotos = {};
         revokeAllPhotoUrls();
         if (X.photoStore && typeof X.photoStore.clearAllPhotos === 'function') {
@@ -4398,7 +5319,8 @@
         }
         applyTextScale(state.prefs.textScale);
         syncSettingsUI();
-        renderActiveView();
+        setView(state.view, true);
+        syncShopBuyButton();
         refreshReadiness();
         showToast('All device data cleared');
       }

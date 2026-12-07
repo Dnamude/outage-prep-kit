@@ -719,6 +719,129 @@ describe('normalize, storage, import/export', () => {
     const reset = S.resetAll(mem);
     assert.deepEqual(reset.playbookChecked, {});
   });
+
+  test('STATE_V2_DEFAULT includes buyList and exports BUY_STORE_KEYS / BUY_FULFILLMENT_KEYS', () => {
+    assert.deepEqual(S.BUY_STORE_KEYS, ['verified', 'target', 'walmart', 'amazon', 'homedepot', 'rei', 'costco', 'cvs']);
+    assert.deepEqual(S.BUY_FULFILLMENT_KEYS, ['either', 'delivery', 'pickup']);
+    assert.deepEqual(S.STATE_V2_DEFAULT.buyList, {
+      selected: {},
+      qty: {},
+      stores: [],
+      fulfillment: 'either',
+      budgetCap: null,
+      customNote: ''
+    });
+  });
+
+  test('normalize sanitizes buyList fields, caps entries/lengths, and clamps ranges', () => {
+    const longSku = 'sku-' + 'a'.repeat(120);
+    const rawSelected = {
+      't1-04:nitecore': true,
+      't1-05': false,
+      't1-06': 'yes',
+      '': true,
+      [longSku]: true
+    };
+    const rawQty = {
+      't1-04:nitecore': 2.6,
+      't1-05': 5000,
+      'zero': 0,
+      'neg': -3,
+      'nan': 'abc',
+      'bool': true,
+      'inf': Infinity,
+      '': 4,
+      [longSku]: '3.2'
+    };
+    const st = S.normalize({
+      buyList: {
+        selected: rawSelected,
+        qty: rawQty,
+        stores: ['target', 'target', 'bogus_store', 'rei', 'costco'],
+        fulfillment: 'drone',
+        budgetCap: 150000,
+        customNote: 'x'.repeat(1200)
+      }
+    });
+    assert.deepEqual(st.buyList.selected, {
+      't1-04:nitecore': true,
+      [longSku.slice(0, 100)]: true
+    });
+    assert.deepEqual(st.buyList.qty, {
+      't1-04:nitecore': 3,
+      't1-05': 999,
+      [longSku.slice(0, 100)]: 3
+    });
+    assert.deepEqual(st.buyList.stores, ['target', 'rei', 'costco']);
+    assert.equal(st.buyList.fulfillment, 'either');
+    assert.equal(st.buyList.budgetCap, 99999);
+    assert.equal(st.buyList.customNote.length, 1000);
+
+    const overSelected = {};
+    const overQty = {};
+    for (let i = 0; i < 350; i++) {
+      overSelected[`s-${i}`] = true;
+      overQty[`q-${i}`] = i + 1;
+    }
+    const capped = S.normalize({
+      buyList: {
+        selected: overSelected,
+        qty: overQty,
+        fulfillment: 'pickup',
+        budgetCap: 0
+      }
+    });
+    assert.equal(Object.keys(capped.buyList.selected).length, 300);
+    assert.equal(Object.keys(capped.buyList.qty).length, 300);
+    assert.equal(capped.buyList.fulfillment, 'pickup');
+    assert.equal(capped.buyList.budgetCap, null);
+    assert.equal(S.normalize({ buyList: { budgetCap: -50 } }).buyList.budgetCap, null);
+    assert.equal(S.normalize({ buyList: { budgetCap: 249.7 } }).buyList.budgetCap, 250);
+  });
+
+  test('exportBundle + importBundle round-trips buyList (medical stripping clears customNote only) and resetAll clears buyList', () => {
+    const buyList = {
+      selected: { 't1-04:nitecore': true, 't1-08:can_opener': true },
+      qty: { 't1-08:can_opener': 2 },
+      stores: ['target', 'rei'],
+      fulfillment: 'delivery',
+      budgetCap: 500,
+      customNote: 'Avoid peanut ingredients; toddler has eczema'
+    };
+    const st = household(
+      [{ name: 'Dad', ageGroup: 'adult', meds: [S.makeMed({ name: 'Insulin' })] }],
+      {},
+      { state: { buyList } }
+    );
+
+    const full = S.exportBundle(st, null, { includeMedical: true });
+    const backFull = S.importBundle(JSON.stringify(full), TODAY);
+    assert.deepEqual(backFull.state.buyList, buyList);
+
+    const lite = S.exportBundle(st, null, { includeMedical: false });
+    assert.equal(lite.state.buyList.customNote, '');
+    assert.deepEqual(lite.state.buyList.selected, buyList.selected);
+    assert.deepEqual(lite.state.buyList.qty, buyList.qty);
+    assert.deepEqual(lite.state.buyList.stores, buyList.stores);
+    assert.equal(lite.state.buyList.fulfillment, 'delivery');
+    assert.equal(lite.state.buyList.budgetCap, 500);
+    const backLite = S.importBundle(JSON.stringify(lite), TODAY);
+    assert.equal(backLite.state.buyList.customNote, '');
+    assert.deepEqual(backLite.state.buyList.selected, buyList.selected);
+    assert.deepEqual(backLite.state.buyList.qty, buyList.qty);
+    assert.equal(st.buyList.customNote, buyList.customNote, 'export does not mutate source state');
+
+    const mem = memStorage({ prep_kit_state_v2: JSON.stringify(st) });
+    const reset = S.resetAll(mem);
+    assert.deepEqual(reset.buyList, {
+      selected: {},
+      qty: {},
+      stores: [],
+      fulfillment: 'either',
+      budgetCap: null,
+      customNote: ''
+    });
+  });
 });
 
 describe('data.js 2026.12.3 updates', () => {

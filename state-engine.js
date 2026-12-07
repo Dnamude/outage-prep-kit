@@ -143,6 +143,8 @@
   const BACKUP_POWER_KINDS = ['none', 'power_station', 'generator_portable', 'generator_standby', 'solar_battery'];
   const PET_TYPES = ['dog', 'cat', 'bird', 'small_mammal', 'reptile', 'fish', 'horse', 'other'];
   const EXTRA_TOPICS = ['older_medical', 'coldchain', 'pets'];
+  const BUY_STORE_KEYS = ['verified', 'target', 'walmart', 'amazon', 'homedepot', 'rei', 'costco', 'cvs'];
+  const BUY_FULFILLMENT_KEYS = ['either', 'delivery', 'pickup'];
 
   /* ==================== SMALL UTILITIES ==================== */
   const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -295,6 +297,14 @@
     storageMeta: { persistRequested: false, persisted: null, lastExportAt: '', lastVerifiedAt: '' },
     shopFilter: { tier: 'all', hideSkipped: true, hideDone: false, query: '' },
     checked: {}, gobagChecked: {}, ritualChecked: {}, playbookChecked: {},
+    buyList: {
+      selected: {},
+      qty: {},
+      stores: [],
+      fulfillment: 'either',
+      budgetCap: null,
+      customNote: ''
+    },
     ritualLastDone: { dst: '', kidGrowth: '' },
     guideTab: 'A', guideQuery: '',
     timers: [],
@@ -502,6 +512,32 @@
     return out;
   }
 
+  function normalizeBuyList(raw) {
+    const o = isObj(raw) ? raw : {};
+    const qty = {};
+    if (isObj(o.qty)) {
+      let count = 0;
+      for (const [k, v] of Object.entries(o.qty)) {
+        const key = str(k, 100);
+        if (!key) continue;
+        const n = num(v);
+        if (n === null || n <= 0) continue;
+        if (!(key in qty) && count >= 300) break;
+        if (!(key in qty)) count++;
+        qty[key] = clamp(Math.round(n), 1, 999);
+      }
+    }
+    const bc = num(o.budgetCap);
+    return {
+      selected: boolMap(o.selected, 100, 300),
+      qty,
+      stores: filterKeys(o.stores, BUY_STORE_KEYS),
+      fulfillment: oneOf(o.fulfillment, BUY_FULFILLMENT_KEYS, 'either'),
+      budgetCap: bc !== null && bc > 0 ? Math.min(99999, Math.round(bc)) : null,
+      customNote: str(o.customNote, 1000)
+    };
+  }
+
   /* Deep-merge `raw` over `def` for plain objects; primitives are type-checked against the default. */
   function mergeShape(def, raw) {
     if (!isObj(def)) return raw === undefined ? clone(def) : raw;
@@ -599,6 +635,7 @@
     st.gobagChecked = boolMap(r.gobagChecked);
     st.ritualChecked = boolMap(r.ritualChecked);
     st.playbookChecked = boolMap(r.playbookChecked, 80, 200);
+    st.buyList = normalizeBuyList(r.buyList);
     st.guideTab = oneOf(st.guideTab, ['A', 'B', 'C', 'D'], 'A');
     st.timers = (Array.isArray(r.timers) ? r.timers : []).filter((t) => isObj(t) && Number.isFinite(Number(t.endAt))).map((t) => ({
       ...t, id: str(t.id, 60) || uid('t'), label: str(t.label, 120), endAt: Number(t.endAt),
@@ -874,6 +911,7 @@
     };
     (out.household?.members || []).forEach(scrub);
     (out.household?.pets || []).forEach((p) => { p.meds = []; });
+    if (out.buyList) out.buyList.customNote = '';
     return out;
   }
 
@@ -1844,7 +1882,7 @@
     STATE_V2_DEFAULT, PRESETS, HAZARDS, AGE_GROUPS, GENDERS, INFANT_FEEDING, DIAPER_OPTS, BLOOD_TYPES,
     ALLERGY_KINDS, ALLERGY_SEVERITY, CONDITIONS, DEVICES, MOBILITY_OPTS, SENSORY_OPTS, DIET_OPTS, DIET_NOTES,
     MED_SCHEDULES, MED_ROOM_TEMP_PRESETS, HOUSING_TYPES, HEATING_FUELS, COOKING_FUELS, WATER_SOURCES,
-    WATER_HEATERS, VEHICLE_KINDS, BACKUP_POWER_KINDS, PET_TYPES, EXTRA_TOPICS, RULES, SCALE, BOOSTS,
+    WATER_HEATERS, VEHICLE_KINDS, BACKUP_POWER_KINDS, PET_TYPES, EXTRA_TOPICS, BUY_STORE_KEYS, BUY_FULFILLMENT_KEYS, RULES, SCALE, BOOSTS,
     V1_DEFAULT_MEMBERS,
     // factories
     makeMember, makeMed, makePet, makeVehicle, makeCustomShopItem, makeCustomGobagItem, applyPreset, uid,
