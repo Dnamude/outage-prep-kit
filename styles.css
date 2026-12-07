@@ -220,9 +220,47 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 /* ==================== TOP APP BAR ==================== */
-/* Solid opaque fixed header at top: 0 (no backdrop-filter or alpha) so iOS 26/27
-   standalone PWAs adopt --surface for the status bar and do NOT apply the blurred
-   Liquid Glass scroll-edge veil over the header text and controls. */
+/* Solid opaque fixed header + post-launch settled .ios-edge-guard strip so iOS 26/27
+   standalone Home Screen web apps adopt --surface for the status bar and suppress
+   the Liquid Glass progressive blur veil over the top bar. */
+.ios-edge-guard {
+  display: none;
+}
+:root[data-ios-standalone="true"] .ios-edge-guard {
+  display: block;
+  position: fixed;
+  top: 5px;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: max(30px, env(safe-area-inset-top, 0px));
+  background-color: var(--surface);
+  z-index: 39;
+  pointer-events: none;
+}
+:root[data-ios-standalone="true"] .ios-edge-guard.settled {
+  top: 0;
+}
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    .ios-edge-guard {
+      display: block;
+      position: fixed;
+      top: 5px;
+      left: 0;
+      right: 0;
+      width: 100%;
+      height: max(30px, env(safe-area-inset-top, 0px));
+      background-color: var(--surface);
+      z-index: 39;
+      pointer-events: none;
+    }
+    .ios-edge-guard.settled {
+      top: 0;
+    }
+  }
+}
+
 .topbar {
   position: fixed;
   top: 0;

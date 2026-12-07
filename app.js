@@ -3390,6 +3390,18 @@
     }
   }
 
+  function nudgeIosEdgeGuard() {
+    const guard = document.getElementById('ios-edge-guard');
+    if (!guard) return;
+    guard.classList.remove('settled');
+    void guard.offsetHeight;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        guard.classList.add('settled');
+      });
+    });
+  }
+
   function initServiceWorker() {
     const inst = document.getElementById('install-instructions');
     const isIOS = S.envInfo().isIOS;
@@ -3399,14 +3411,35 @@
         : 'On Android (Chrome): tap "Install App Now" below or tap ⋮ Menu → "Install app" / "Add to Home screen". On iPhone (Safari): Share → "Add to Home Screen".';
     }
 
+    nudgeIosEdgeGuard();
+    window.addEventListener('pageshow', nudgeIosEdgeGuard);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') nudgeIosEdgeGuard();
+    });
+
     if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').then((reg) => {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !swReloading) {
+          swReloading = true;
+          window.location.reload();
+        }
+      });
+
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
         if (reg.active) updateNetworkIndicator(true);
         reg.addEventListener('updatefound', () => {
           const nw = reg.installing;
           if (nw) nw.addEventListener('statechange', () => {
             if (nw.state === 'activated') { updateNetworkIndicator(true); refreshReadiness(); }
           });
+        });
+        window.addEventListener('online', () => { try { reg.update(); } catch {} });
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            try { reg.update(); } catch {}
+          }
         });
       }).catch(() => updateNetworkIndicator(false));
       navigator.serviceWorker.ready.then(() => { updateNetworkIndicator(true); refreshReadiness(); });

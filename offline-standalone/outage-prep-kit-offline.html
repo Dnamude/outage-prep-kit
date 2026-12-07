@@ -4,8 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#161f29" media="(prefers-color-scheme: dark)">
   <meta id="theme-color-active" name="theme-color" content="#161f29">
   <script>
     try {
@@ -17,6 +15,9 @@
       if (rl) {
         document.documentElement.dataset.redlight = 'on';
       }
+      if (window.navigator && window.navigator.standalone === true) {
+        document.documentElement.dataset.iosStandalone = 'true';
+      }
       var isDark = rl || s === 'dark' || (s !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
       var tc = document.getElementById('theme-color-active');
       if (tc) tc.content = rl ? '#0d0303' : (isDark ? '#161f29' : '#ffffff');
@@ -24,8 +25,9 @@
   </script>
   <title>Emergency &amp; Cyber Outage Prep Kit — Offline App</title>
   <meta name="description" content="100% offline-first home emergency &amp; cyber outage prep kit: tiered shopping checklists, pediatric dosing calculator, water disinfection timers, Go-Bag, and full reference guides.">
+  <!-- Leave apple-mobile-web-app-status-bar-style unset so iOS 26/27 Home Screen apps
+       render below an opaque status bar instead of applying Liquid Glass edge blur over the header. -->
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Prep Kit">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMwNzM3NjMiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMTM0RjVDIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzaGllbGQiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI0Y2QjI2QiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNEOTc3MDYiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxwYXRoIGQ9Ik0yNTYgNzYgTDQwMiAxMzQgVjI1MiBDNDAyIDM0NiAzMzkgNDE1IDI1NiA0NDQgQzE3MyA0MTUgMTEwIDM0NiAxMTAgMjUyIFYxMzQgWiIgZmlsbD0idXJsKCNzaGllbGQpIiBvcGFjaXR5PSIwLjE4Ii8+CiAgPHBhdGggZD0iTTI1NiA5NiBMMzg0IDE0NyBWMjUwIEMzODQgMzMzIDMyOSAzOTQgMjU2IDQyMCBDMTgzIDM5NCAxMjggMzMzIDEyOCAyNTAgVjE0NyBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGNkIyNkIiIHN0cm9rZS13aWR0aD0iMTgiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNMjc2IDE1NCBMMTk2IDI2NiBIMjU0IEwyMzYgMzYwIEwzMjAgMjQyIEgyNjAgWiIgZmlsbD0iI0ZGRkZGRiIvPgogIDxjaXJjbGUgY3g9IjM4NCIgY3k9IjEyOCIgcj0iMjgiIGZpbGw9IiMyMkM1NUUiIHN0cm9rZT0iIzA3Mzc2MyIgc3Ryb2tlLXdpZHRoPSIxMCIvPgo8L3N2Zz4=">
@@ -252,9 +254,47 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 /* ==================== TOP APP BAR ==================== */
-/* Solid opaque fixed header at top: 0 (no backdrop-filter or alpha) so iOS 26/27
-   standalone PWAs adopt --surface for the status bar and do NOT apply the blurred
-   Liquid Glass scroll-edge veil over the header text and controls. */
+/* Solid opaque fixed header + post-launch settled .ios-edge-guard strip so iOS 26/27
+   standalone Home Screen web apps adopt --surface for the status bar and suppress
+   the Liquid Glass progressive blur veil over the top bar. */
+.ios-edge-guard {
+  display: none;
+}
+:root[data-ios-standalone="true"] .ios-edge-guard {
+  display: block;
+  position: fixed;
+  top: 5px;
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: max(30px, env(safe-area-inset-top, 0px));
+  background-color: var(--surface);
+  z-index: 39;
+  pointer-events: none;
+}
+:root[data-ios-standalone="true"] .ios-edge-guard.settled {
+  top: 0;
+}
+@supports (-webkit-touch-callout: none) {
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    .ios-edge-guard {
+      display: block;
+      position: fixed;
+      top: 5px;
+      left: 0;
+      right: 0;
+      width: 100%;
+      height: max(30px, env(safe-area-inset-top, 0px));
+      background-color: var(--surface);
+      z-index: 39;
+      pointer-events: none;
+    }
+    .ios-edge-guard.settled {
+      top: 0;
+    }
+  }
+}
+
 .topbar {
   position: fixed;
   top: 0;
@@ -1902,9 +1942,10 @@ details.builder-sec[open] > summary::before { rotate: 0deg; }
 }
 
 </style>
-  <meta name="build" content="sha256:6ab1a024df246f72">
+  <meta name="build" content="sha256:c5499108c3aa17ee">
 </head>
 <body>
+  <div id="ios-edge-guard" class="ios-edge-guard" aria-hidden="true"></div>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -9367,6 +9408,18 @@ window.PREP_DATA = {"version":"2026.12.1","title":"Emergency & Cyber Outage Prep
     }
   }
 
+  function nudgeIosEdgeGuard() {
+    const guard = document.getElementById('ios-edge-guard');
+    if (!guard) return;
+    guard.classList.remove('settled');
+    void guard.offsetHeight;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        guard.classList.add('settled');
+      });
+    });
+  }
+
   function initServiceWorker() {
     const inst = document.getElementById('install-instructions');
     const isIOS = S.envInfo().isIOS;
@@ -9376,14 +9429,35 @@ window.PREP_DATA = {"version":"2026.12.1","title":"Emergency & Cyber Outage Prep
         : 'On Android (Chrome): tap "Install App Now" below or tap ⋮ Menu → "Install app" / "Add to Home screen". On iPhone (Safari): Share → "Add to Home Screen".';
     }
 
+    nudgeIosEdgeGuard();
+    window.addEventListener('pageshow', nudgeIosEdgeGuard);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') nudgeIosEdgeGuard();
+    });
+
     if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').then((reg) => {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let swReloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !swReloading) {
+          swReloading = true;
+          window.location.reload();
+        }
+      });
+
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
         if (reg.active) updateNetworkIndicator(true);
         reg.addEventListener('updatefound', () => {
           const nw = reg.installing;
           if (nw) nw.addEventListener('statechange', () => {
             if (nw.state === 'activated') { updateNetworkIndicator(true); refreshReadiness(); }
           });
+        });
+        window.addEventListener('online', () => { try { reg.update(); } catch {} });
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            try { reg.update(); } catch {}
+          }
         });
       }).catch(() => updateNetworkIndicator(false));
       navigator.serviceWorker.ready.then(() => { updateNetworkIndicator(true); refreshReadiness(); });

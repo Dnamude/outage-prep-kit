@@ -1,5 +1,5 @@
 /* Offline-First Service Worker — Emergency & Cyber Outage Prep Kit */
-const CACHE_NAME = 'prep-kit-offline-v2026.12.3';
+const CACHE_NAME = 'prep-kit-offline-v2026.12.4';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -34,8 +34,16 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-/* Cache-First for same-origin app shell (instant 0ms Airplane Mode launch),
-   with background refresh when online. Never intercept third-party API or retailer requests. */
+function fetchWithTimeout(req, ms = 2500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  return fetch(req, { signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+/* Network-First (2.5s timeout -> instant offline cache fallback) for HTML, CSS, JS, and manifest
+   so online visits and Add-to-Home-Screen always pick up fresh fixes, while Airplane Mode
+   rejects fetch immediately (<5ms) and launches straight from cache.
+   Icons remain Cache-First. Third-party API / retailer requests are never intercepted. */
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -44,9 +52,34 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      caches.match('./index.html', { ignoreSearch: true })
-        .then((cached) => cached || fetch(req))
-        .catch(() => caches.match('./index.html'))
+      fetchWithTimeout(new Request(req, { cache: 'no-cache' }), 2500)
+        .then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => {
+              c.put('./index.html', clone.clone());
+              c.put('./', clone);
+            });
+          }
+          return res;
+        })
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  const isCoreShell = /\/$|\.(?:html|css|js|webmanifest)$/i.test(url.pathname);
+  if (isCoreShell) {
+    event.respondWith(
+      fetchWithTimeout(req, 2500)
+        .then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }))
     );
     return;
   }
