@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#073763",
-  "theme_color": "#073763",
+  "background_color": "#0e141b",
+  "theme_color": "#161f29",
   "categories": ["utilities", "lifestyle", "medical", "reference"],
   "icons": [
     {

@@ -4,22 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161f29" media="(prefers-color-scheme: dark)">
+  <meta id="theme-color-active" name="theme-color" content="#161f29">
   <script>
     try {
       var s = localStorage.getItem('prep_color_scheme');
+      var rl = localStorage.getItem('prep_redlight') === 'on';
       if (s === 'light' || s === 'dark') {
         document.querySelector('meta[name="color-scheme"]').content = s;
       }
-      if (localStorage.getItem('prep_redlight') === 'on') {
+      if (rl) {
         document.documentElement.dataset.redlight = 'on';
       }
+      var isDark = rl || s === 'dark' || (s !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var tc = document.getElementById('theme-color-active');
+      if (tc) tc.content = rl ? '#0d0303' : (isDark ? '#161f29' : '#ffffff');
     } catch (e) {}
   </script>
   <title>Emergency &amp; Cyber Outage Prep Kit — Offline App</title>
   <meta name="description" content="100% offline-first home emergency &amp; cyber outage prep kit: tiered shopping checklists, pediatric dosing calculator, water disinfection timers, Go-Bag, and full reference guides.">
-  <meta name="theme-color" content="#073763">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Prep Kit">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="./manifest.webmanifest">

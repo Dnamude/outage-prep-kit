@@ -4,22 +4,28 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#161f29" media="(prefers-color-scheme: dark)">
+  <meta id="theme-color-active" name="theme-color" content="#161f29">
   <script>
     try {
       var s = localStorage.getItem('prep_color_scheme');
+      var rl = localStorage.getItem('prep_redlight') === 'on';
       if (s === 'light' || s === 'dark') {
         document.querySelector('meta[name="color-scheme"]').content = s;
       }
-      if (localStorage.getItem('prep_redlight') === 'on') {
+      if (rl) {
         document.documentElement.dataset.redlight = 'on';
       }
+      var isDark = rl || s === 'dark' || (s !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      var tc = document.getElementById('theme-color-active');
+      if (tc) tc.content = rl ? '#0d0303' : (isDark ? '#161f29' : '#ffffff');
     } catch (e) {}
   </script>
   <title>Emergency &amp; Cyber Outage Prep Kit — Offline App</title>
   <meta name="description" content="100% offline-first home emergency &amp; cyber outage prep kit: tiered shopping checklists, pediatric dosing calculator, water disinfection timers, Go-Bag, and full reference guides.">
-  <meta name="theme-color" content="#073763">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Prep Kit">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiI+CiAgPGRlZnM+CiAgICA8bGluZWFyR3JhZGllbnQgaWQ9ImJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+CiAgICAgIDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMwNzM3NjMiLz4KICAgICAgPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMTM0RjVDIi8+CiAgICA8L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJzaGllbGQiIHgxPSIwIiB5MT0iMCIgeDI9IjAiIHkyPSIxIj4KICAgICAgPHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI0Y2QjI2QiIvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiNEOTc3MDYiLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxwYXRoIGQ9Ik0yNTYgNzYgTDQwMiAxMzQgVjI1MiBDNDAyIDM0NiAzMzkgNDE1IDI1NiA0NDQgQzE3MyA0MTUgMTEwIDM0NiAxMTAgMjUyIFYxMzQgWiIgZmlsbD0idXJsKCNzaGllbGQpIiBvcGFjaXR5PSIwLjE4Ii8+CiAgPHBhdGggZD0iTTI1NiA5NiBMMzg0IDE0NyBWMjUwIEMzODQgMzMzIDMyOSAzOTQgMjU2IDQyMCBDMTgzIDM5NCAxMjggMzMzIDEyOCAyNTAgVjE0NyBaIiBmaWxsPSJub25lIiBzdHJva2U9IiNGNkIyNkIiIHN0cm9rZS13aWR0aD0iMTgiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KICA8cGF0aCBkPSJNMjc2IDE1NCBMMTk2IDI2NiBIMjU0IEwyMzYgMzYwIEwzMjAgMjQyIEgyNjAgWiIgZmlsbD0iI0ZGRkZGRiIvPgogIDxjaXJjbGUgY3g9IjM4NCIgY3k9IjEyOCIgcj0iMjgiIGZpbGw9IiMyMkM1NUUiIHN0cm9rZT0iIzA3Mzc2MyIgc3Ryb2tlLXdpZHRoPSIxMCIvPgo8L3N2Zz4=">
@@ -107,6 +113,7 @@
 @media (pointer: coarse) {
   :root {
     --target-size: 48px;
+    --topbar-h: 60px;
   }
 }
 
@@ -158,7 +165,7 @@
 html {
   font-family: var(--font-sans);
   font-size: calc(100% * var(--text-scale, 1));
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--ink);
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
@@ -169,6 +176,8 @@ html {
 body {
   margin: 0;
   min-block-size: 100dvh;
+  background-color: var(--bg);
+  color: var(--ink);
   overflow-wrap: break-word;
   padding-top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
   padding-bottom: calc(var(--bottomnav-h) + env(safe-area-inset-bottom, 0px) + 20px);
@@ -193,6 +202,10 @@ a {
   text-underline-offset: 2px;
 }
 
+:where(button, a, label, summary, input, select, textarea) {
+  -webkit-tap-highlight-color: transparent;
+}
+
 :where(button, select, input:not([type="checkbox"], [type="radio"]), textarea) {
   font: inherit;
   color: inherit;
@@ -201,6 +214,11 @@ a {
 
 :where(select, input:not([type="checkbox"], [type="radio"]), textarea) {
   font-size: max(1rem, 1em);
+}
+
+:where(input[type="text"], input[type="search"], input[type="number"], input[type="tel"], input[type="date"], input[type="month"], textarea) {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 button {
@@ -234,15 +252,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 
 /* ==================== TOP APP BAR ==================== */
+/* Solid opaque fixed header at top: 0 (no backdrop-filter or alpha) so iOS 26/27
+   standalone PWAs adopt --surface for the status bar and do NOT apply the blurred
+   Liquid Glass scroll-edge veil over the header text and controls. */
 .topbar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
+  width: 100%;
   z-index: 40;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: var(--surface);
   border-bottom: 1px solid var(--border);
   padding-top: env(safe-area-inset-top, 0px);
   padding-left: max(0.75rem, env(safe-area-inset-left, 0px));
@@ -253,6 +273,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   max-width: 1020px;
   margin: 0 auto;
   min-block-size: var(--topbar-h);
+  padding-block: 0.35rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -340,12 +361,11 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   bottom: 0;
   left: 0;
   right: 0;
+  width: 100%;
   z-index: 40;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background-color: var(--surface);
   border-top: 1px solid var(--border);
-  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
   display: grid;
@@ -1328,27 +1348,31 @@ dialog.sheet:modal {
 }
 
 .seg-group {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.35rem;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 0.3rem;
 }
+@media (min-width: 540px) {
+  .seg-group {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .seg-group label {
   position: relative;
-  flex: 1 1 auto;
-  min-inline-size: 4.5rem;
+  min-inline-size: 0;
   min-block-size: var(--target-size);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 0.45rem 0.75rem;
+  padding: 0.45rem 0.6rem;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--ink);
   cursor: pointer;
@@ -1564,13 +1588,18 @@ details.builder-sec[open] > summary::before { rotate: 0deg; }
   flex-wrap: wrap;
 }
 .zip-row input {
-  flex: 1 1 130px;
-  max-inline-size: 12rem;
+  flex: 0 1 7rem;
+  min-inline-size: 6rem;
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
-  padding: 0.45rem 0.75rem;
+  padding: 0.45rem 0.65rem;
   font-variant-numeric: tabular-nums;
+}
+.zip-row button {
+  flex: 1 1 11.5rem;
+  font-size: 0.9rem;
+  padding-inline: 0.75rem;
 }
 
 .intel-progress {
@@ -1873,7 +1902,7 @@ details.builder-sec[open] > summary::before { rotate: 0deg; }
 }
 
 </style>
-  <meta name="build" content="sha256:c45dd51834e20c36">
+  <meta name="build" content="sha256:6ab1a024df246f72">
 </head>
 <body>
   <header class="topbar">
@@ -9205,6 +9234,17 @@ window.PREP_DATA = {"version":"2026.12.1","title":"Emergency & Cyber Outage Prep
     syncThemeUI();
   }
 
+  function syncThemeColor() {
+    let cur = 'system';
+    try { cur = localStorage.getItem('prep_color_scheme') || 'system'; } catch {}
+    const rl = document.documentElement.dataset.redlight === 'on';
+    const sysDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const isDark = rl || cur === 'dark' || (cur !== 'light' && sysDark);
+    const color = rl ? '#0d0303' : (isDark ? '#161f29' : '#ffffff');
+    const activeMeta = document.getElementById('theme-color-active');
+    if (activeMeta) activeMeta.setAttribute('content', color);
+  }
+
   function syncThemeUI() {
     let cur = 'system';
     try { cur = localStorage.getItem('prep_color_scheme') || 'system'; } catch {}
@@ -9216,6 +9256,7 @@ window.PREP_DATA = {"version":"2026.12.1","title":"Emergency & Cyber Outage Prep
     if (topBtn) topBtn.setAttribute('aria-pressed', String(rl));
     const chk = document.getElementById('chk-redlight-modal');
     if (chk) chk.checked = rl;
+    syncThemeColor();
   }
 
   function toggleRedLight(forceVal) {
@@ -9564,6 +9605,10 @@ window.PREP_DATA = {"version":"2026.12.1","title":"Emergency & Cyber Outage Prep
     document.querySelectorAll('#theme-controls [data-theme-val]').forEach((b) => {
       b.addEventListener('click', () => applyTheme(b.dataset.themeVal));
     });
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', syncThemeColor);
+    }
 
     // Cross-tab storage sync
     window.addEventListener('storage', (e) => {

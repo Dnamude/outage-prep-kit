@@ -3257,6 +3257,17 @@
     syncThemeUI();
   }
 
+  function syncThemeColor() {
+    let cur = 'system';
+    try { cur = localStorage.getItem('prep_color_scheme') || 'system'; } catch {}
+    const rl = document.documentElement.dataset.redlight === 'on';
+    const sysDark = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const isDark = rl || cur === 'dark' || (cur !== 'light' && sysDark);
+    const color = rl ? '#0d0303' : (isDark ? '#161f29' : '#ffffff');
+    const activeMeta = document.getElementById('theme-color-active');
+    if (activeMeta) activeMeta.setAttribute('content', color);
+  }
+
   function syncThemeUI() {
     let cur = 'system';
     try { cur = localStorage.getItem('prep_color_scheme') || 'system'; } catch {}
@@ -3268,6 +3279,7 @@
     if (topBtn) topBtn.setAttribute('aria-pressed', String(rl));
     const chk = document.getElementById('chk-redlight-modal');
     if (chk) chk.checked = rl;
+    syncThemeColor();
   }
 
   function toggleRedLight(forceVal) {
@@ -3616,6 +3628,10 @@
     document.querySelectorAll('#theme-controls [data-theme-val]').forEach((b) => {
       b.addEventListener('click', () => applyTheme(b.dataset.themeVal));
     });
+    if (window.matchMedia) {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (mq.addEventListener) mq.addEventListener('change', syncThemeColor);
+    }
 
     // Cross-tab storage sync
     window.addEventListener('storage', (e) => {
