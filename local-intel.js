@@ -176,13 +176,13 @@
     TX: { agency: 'Texas Division of Emergency Management', url: 'https://tdem.texas.gov' },
     UT: { agency: 'Utah Division of Emergency Management', url: 'https://dem.utah.gov' },
     VT: { agency: 'Vermont Emergency Management', url: 'https://vem.vermont.gov' },
-    VA: { agency: 'Virginia Department of Emergency Management', url: 'https://www.vaemergency.gov' },
+    VA: { agency: 'Virginia Department of Emergency Management', url: 'https://www.vdem.virginia.gov' },
     WA: { agency: 'Washington Emergency Management Division', url: 'https://mil.wa.gov/emergency-management-division' },
     WV: { agency: 'West Virginia Emergency Management Division', url: 'https://emd.wv.gov' },
     WI: { agency: 'Wisconsin Emergency Management', url: 'https://wem.wi.gov' },
     WY: { agency: 'Wyoming Office of Homeland Security', url: 'https://hls.wyo.gov' },
     PR: { agency: 'Puerto Rico NMEAD', url: 'https://manejodeemergencias.pr.gov' },
-    VI: { agency: 'VITEMA', url: 'https://www.vitema.vi.gov' },
+    VI: { agency: 'VITEMA', url: 'https://vitema.vi.gov' },
     GU: { agency: 'Guam Homeland Security / OCD', url: 'https://ghs.guam.gov' }
   });
 

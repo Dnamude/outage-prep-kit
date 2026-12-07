@@ -896,6 +896,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   background: var(--ok-bg);
   border-color: var(--ok-border);
 }
+.dose-box.warn {
+  background: var(--tip-bg);
+  border-color: var(--tip-border);
+}
 .dose-big {
   font-family: var(--font-mono);
   font-size: 1.55rem;

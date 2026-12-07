@@ -685,3 +685,13 @@ test('sanitizeTel, buildDirectionsUrl, haversineMi, bearing8, and storage round-
   assert.equal(PrepIntel.clearIntel(store), true);
   assert.equal(PrepIntel.loadIntel(store).zip, '');
 });
+
+test('STATE_EM_PORTALS uses verified HTTPS endpoints for all jurisdictions including VA and VI', () => {
+  const portals = PrepIntel.STATE_EM_PORTALS;
+  assert.ok(Object.keys(portals).length >= 54);
+  for (const [abbr, info] of Object.entries(portals)) {
+    assert.ok(info.agency && info.url.startsWith('https://'), `${abbr} portal must be HTTPS`);
+  }
+  assert.equal(portals.VA.url, 'https://www.vdem.virginia.gov');
+  assert.equal(portals.VI.url, 'https://vitema.vi.gov');
+});

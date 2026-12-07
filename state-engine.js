@@ -118,11 +118,13 @@
 
   /* Typical values only — UI must label as "typical — always verify your label". */
   const MED_ROOM_TEMP_PRESETS = [
-    { key: 'insulin', label: 'Insulin (vials/pens)', roomTempLimitDays: 28, roomTempMaxF: 86, note: 'Most 28 days; some 42–56 — check label' },
-    { key: 'dupixent', label: 'Dupixent', roomTempLimitDays: 14, roomTempMaxF: 77 },
-    { key: 'humira', label: 'Humira', roomTempLimitDays: 14, roomTempMaxF: 77 },
-    { key: 'enbrel', label: 'Enbrel', roomTempLimitDays: 14, roomTempMaxF: 77, note: 'Some forms 30 days' },
-    { key: 'glp1', label: 'GLP-1 pens (e.g., Ozempic)', roomTempLimitDays: 56, roomTempMaxF: 86, note: 'In-use limit varies by product' }
+    { key: 'insulin', label: 'Insulin (vials/pens)', roomTempLimitDays: 28, roomTempMaxF: 86, note: 'Most 28d (59–86°F); some 42–56d — verify label' },
+    { key: 'dupixent', label: 'Dupixent', roomTempLimitDays: 14, roomTempMaxF: 77, note: 'Use within 14d or discard' },
+    { key: 'humira', label: 'Humira', roomTempLimitDays: 14, roomTempMaxF: 77, note: 'Use within 14d or discard' },
+    { key: 'enbrel', label: 'Enbrel (autoinjector/syringe/Mini)', roomTempLimitDays: 30, roomTempMaxF: 77, note: 'Up to 30d single period — do not re-refrigerate; verify formulation' },
+    { key: 'ozempic', label: 'Ozempic (in-use pen)', roomTempLimitDays: 56, roomTempMaxF: 86, note: '56d after first use only; unopened pens stay 36–46°F' },
+    { key: 'wegovy', label: 'Wegovy', roomTempLimitDays: 28, roomTempMaxF: 86, note: 'Up to 28d at 46–86°F unopened with cap on' },
+    { key: 'tirzepatide', label: 'Mounjaro / Zepbound', roomTempLimitDays: 21, roomTempMaxF: 86, note: 'Up to 21d — do not re-refrigerate' }
   ];
 
   const HOUSING_TYPES = [
@@ -1137,7 +1139,7 @@
       'Daily needs by age & sex (US Dietary Guidelines ranges)',
       ...perMember.filter((x) => x.hi > 0).map((x) => `${x.name}: ${x.lo.toLocaleString('en-US')}–${x.hi.toLocaleString('en-US')} kcal`)
     ];
-    if (P.breastfeedingCount) lines.push('Includes +400–500 kcal/day for nursing');
+    if (P.breastfeedingCount) lines.push('Includes +400–500 kcal/day for nursing (DGA baseline +330–400, buffered for outage stress)');
     if (P.pregnantCount) lines.push('Includes +340–450 kcal/day for pregnancy');
     if (cold > 1) lines.push('× 1.1 for cold weather');
     if (P.hasInfant) lines.push('Babies under 6 months: breast milk or formula only (counted separately)');
@@ -1300,7 +1302,9 @@
     const st = isObj(state) ? state : normalize({});
     const out = [];
     const D = P.D;
-    const coldSolution = Boolean(st.checked?.['t3-22']) || P.hasV2L || (num(P.backupPower?.capacityWh) || 0) >= 450;
+    const activeRefrigeration = P.hasV2L || (num(P.backupPower?.capacityWh) || 0) >= 450
+      || ['generator_portable', 'generator_standby', 'solar_battery'].includes(P.backupPower?.kind);
+    const heatProtection = Boolean(st.checked?.['t3-22']) || activeRefrigeration;
     const todayT = parseISODate(today);
     for (const x of [...P.meds, ...P.petMeds]) {
       const { med } = x;
@@ -1325,14 +1329,19 @@
       if (med.coldChain) {
         if (num(med.roomTempLimitDays) === null) {
           out.push({ id: `cold-unknown-${med.id}`, level: 'amber', kind: 'coldchain', critical: med.critical, memberId: x.ownerId, medId: med.id, title: `${label}: add its room-temperature limit`, detail: 'Check the label for how many days it can stay unrefrigerated, so we can warn you in a long outage.', action });
-        } else if (med.roomTempLimitDays < D && !coldSolution) {
-          out.push({ id: `cold-${med.id}`, level: 'red', kind: 'coldchain', critical: med.critical, memberId: x.ownerId, medId: med.id, title: `${label} won't last a ${D}-day outage without cooling`, detail: `Once the power is out, ${label} lasts about ${med.roomTempLimitDays} days at room temperature${med.roomTempMaxF ? ` (≤${med.roomTempMaxF}°F)` : ''}. Get a Frio wallet or a 12 V cooler.`, action: { type: 'openItem', target: 't3-22' } });
+        } else if (med.roomTempLimitDays < D && !activeRefrigeration) {
+          const frioCaveat = st.checked?.['t3-22']
+            ? ' Your Frio evaporative wallet protects against heat spikes in dry/moderate air, but does NOT refrigerate to 36–46°F or extend this room-temp clock.'
+            : ' Note: an evaporative Frio wallet protects against heat spikes, not 36–46°F refrigeration.';
+          out.push({ id: `cold-${med.id}`, level: 'red', kind: 'coldchain', critical: med.critical, memberId: x.ownerId, medId: med.id, title: `${label} won't last a ${D}-day outage without 36–46°F cooling`, detail: `Once unrefrigerated, ${label} lasts about ${med.roomTempLimitDays} days at room temperature${med.roomTempMaxF ? ` (≤${med.roomTempMaxF}°F)` : ''}. Plan active 36–46°F refrigeration (12 V compressor cooler on a power station/V2L, or insulated cooler + indirect ice packs + min/max thermometer).${frioCaveat}`, action: { type: 'openItem', target: 't3-22' } });
+        } else if ((P.H.has('extreme_heat') || P.H.has('psps')) && !heatProtection) {
+          out.push({ id: `cold-heat-${med.id}`, level: 'amber', kind: 'coldchain', critical: med.critical, memberId: x.ownerId, medId: med.id, title: `Protect ${label} from outage heat spikes${med.roomTempMaxF ? ` (>${med.roomTempMaxF}°F)` : ''}`, detail: `Even within its ${med.roomTempLimitDays}-day room-temp window, hot outage rooms can ruin ${label}${med.roomTempMaxF ? ` above ${med.roomTempMaxF}°F` : ''}. Use an evaporative Frio wallet (dry/moderate air only; ineffective >80% humidity), insulated cooler + indirect ice packs, or a 12 V cooler.`, action: { type: 'openItem', target: 't3-22' } });
         }
       }
     }
     for (const pm of P.severeAllergyMembers) {
       const hasEpi = pm.ref.allergies.some((a) => a.epinephrine) || pm.ref.meds.some((m) => /epi|auvi|adrenaclick|neffy/i.test(m.name));
-      if (!hasEpi) out.push({ id: `epi-${pm.id}`, level: 'amber', kind: 'epi', memberId: pm.id, title: `${pm.name}: no epinephrine listed`, detail: 'For a life-threatening allergy, keep two epinephrine auto-injectors on hand and in the Go-Bag.', action: { type: 'editMember', target: pm.id } });
+      if (!hasEpi) out.push({ id: `epi-${pm.id}`, level: 'amber', kind: 'epi', memberId: pm.id, title: `${pm.name}: no epinephrine listed`, detail: 'For a life-threatening allergy, keep two epinephrine doses (auto-injectors or neffy nasal spray) on hand and in the Go-Bag.', action: { type: 'editMember', target: pm.id } });
     }
     const pw = P.power;
     if (P.hasO2Concentrator) out.push({ id: 'o2', level: 'red', kind: 'o2', title: 'Oxygen concentrator needs a backup plan', detail: 'A home concentrator uses ~7 kWh/day — far beyond a portable power station. Keep spare oxygen cylinders, save your supplier\'s 24-hour line, enroll in your utility\'s medical program, and decide when you will leave for power.', action: { type: 'openSection', target: 'people' } });
@@ -1615,7 +1624,7 @@
     for (const pm of P.members) {
       if (pm.ref.devices.some((d) => d.type === 'glasses' || d.type === 'contacts')) out.push(genItem({ id: `g-glasses-${pm.id}`, tier: 1, title: `Spare glasses / contacts for ${pm.name}`, detail: 'old prescription pair is fine; add lens solution if needed', cost: [0, 60] }));
     }
-    for (const pm of P.severeAllergyMembers) out.push(genItem({ id: `g-epi-${pm.id}`, tier: 0, title: `Two epinephrine auto-injectors for ${pm.name}`, detail: 'ask the prescriber for a 2-pack; keep one in the Go-Bag', cost: [0, 0], detailSec: 'B4' }));
+    for (const pm of P.severeAllergyMembers) out.push(genItem({ id: `g-epi-${pm.id}`, tier: 0, title: `Two epinephrine doses for ${pm.name}`, detail: 'auto-injectors or neffy nasal spray (ask your prescriber for a 2-pack); keep spares in the Go-Bag', cost: [0, 0], detailSec: 'B4' }));
     const c = P.consumables;
     if (c.menstrual.products) out.push(genItem({ id: 'g-menstrual', tier: 1, title: 'Pads / tampons (no water needed)', qtyText: `${c.menstrual.products} (${c.menstrual.cycles} cycles × ${c.menstrual.people})`, cost: [round5(c.menstrual.products * 0.25), round5(c.menstrual.products * 0.4)], detailSec: 'B5' }));
     if (c.postpartum.needed) out.push(genItem({ id: 'g-postpartum', tier: 1, title: 'Postpartum recovery kit', detail: `${c.postpartum.heavyPads} heavy pads, peri bottle, ${c.postpartum.disposableUnderwear} disposable underwear, nursing pads`, cost: [25, 45], detailSec: 'B5' }));
@@ -1727,7 +1736,7 @@
     const gen = { lastMinute: [], backpack: [], carTote: [] };
     for (const x of P.meds.filter((m) => !m.med.prn)) gen.backpack.push({ key: `med-${x.med.id}`, text: `7 days of ${x.med.name || 'medication'} for ${x.ownerName}` });
     for (const x of P.coldChainMeds) gen.lastMinute.push({ key: `cold-${x.med.id}`, text: `Cooler + ice packs for ${x.med.name || 'cold-chain medicine'} (${x.ownerName})` });
-    for (const pm of P.severeAllergyMembers) gen.backpack.push({ key: `epi-${pm.id}`, text: `Epinephrine auto-injectors for ${pm.name}` });
+    for (const pm of P.severeAllergyMembers) gen.backpack.push({ key: `epi-${pm.id}`, text: `Two epinephrine doses (auto-injectors or neffy) for ${pm.name}` });
     for (const d of P.devices) {
       if (d.type === 'cpap' || d.type === 'bipap') gen.lastMinute.push({ key: `dev-${d.ref.id}`, text: `${d.label} + DC cord + mask for ${d.memberName}` });
       else if (d.type === 'hearing_aids') gen.backpack.push({ key: `dev-${d.ref.id}`, text: `Hearing aids, charger / spare batteries for ${d.memberName}` });

@@ -427,13 +427,43 @@ describe('alerts', () => {
     assert.equal(a.level, 'red');
     assert.equal(a.shortfallDays, 4);
   });
-  test('cold-chain: red when room-temp limit < plan and no cooling; cleared by Frio checkmark', () => {
-    const st = household([{ ageGroup: 'adult', meds: [S.makeMed({ name: 'Dupixent', coldChain: true, roomTempLimitDays: 14, supply: { mode: 'days', days: 90, asOf: TODAY } })] }], { durationDays: 28 });
+  test('cold-chain: red when room-temp limit < plan; Frio alone does NOT clear red alert; active refrigeration clears it; Frio clears heat-spike amber alert', () => {
+    const st = household([{ ageGroup: 'adult', meds: [S.makeMed({ name: 'Dupixent', coldChain: true, roomTempLimitDays: 14, roomTempMaxF: 77, supply: { mode: 'days', days: 90, asOf: TODAY } })] }], { durationDays: 28 });
     let a = S.calcAlerts(st, plan(st), null, TODAY);
     assert.ok(a.some((x) => x.kind === 'coldchain' && x.level === 'red'));
+    // Evaporative Frio wallet protects against heat spikes only — MUST NOT suppress red alert when plan > roomTempLimitDays
     st.checked['t3-22'] = true;
     a = S.calcAlerts(st, plan(st), null, TODAY);
+    const redWithFrio = a.find((x) => x.kind === 'coldchain' && x.level === 'red');
+    assert.ok(redWithFrio, 'Frio must not clear red cold-chain alert when outage exceeds room-temp limit');
+    assert.match(redWithFrio.detail, /does NOT refrigerate/);
+    // Active refrigeration (>=450 Wh power station, V2L EV, or generator) clears red alert
+    st.scenario.backupPower = { ...st.scenario.backupPower, kind: 'power_station', capacityWh: 1000 };
+    a = S.calcAlerts(st, plan(st), null, TODAY);
     assert.ok(!a.some((x) => x.kind === 'coldchain'));
+    // Within room-temp window (14d plan) + extreme_heat: amber heat-spike alert IS cleared by Frio
+    const heatSt = household([{ ageGroup: 'adult', meds: [S.makeMed({ name: 'Insulin', coldChain: true, roomTempLimitDays: 28, roomTempMaxF: 86, supply: { mode: 'days', days: 90, asOf: TODAY } })] }], { durationDays: 14, hazards: ['extreme_heat'] });
+    a = S.calcAlerts(heatSt, plan(heatSt), null, TODAY);
+    assert.ok(a.some((x) => x.kind === 'coldchain' && x.level === 'amber'));
+    heatSt.checked['t3-22'] = true;
+    a = S.calcAlerts(heatSt, plan(heatSt), null, TODAY);
+    assert.ok(!a.some((x) => x.kind === 'coldchain'));
+  });
+  test('FDA cold-chain presets split GLP-1s & Enbrel accurately, and AAP dosing bands cover 12–95 lb continuously', () => {
+    const byKey = Object.fromEntries(S.MED_ROOM_TEMP_PRESETS.map((p) => [p.key, p]));
+    assert.equal(byKey.insulin.roomTempLimitDays, 28);
+    assert.equal(byKey.dupixent.roomTempLimitDays, 14);
+    assert.equal(byKey.humira.roomTempLimitDays, 14);
+    assert.equal(byKey.enbrel.roomTempLimitDays, 30);
+    assert.equal(byKey.ozempic.roomTempLimitDays, 56);
+    assert.equal(byKey.wegovy.roomTempLimitDays, 28);
+    assert.equal(byKey.tirzepatide.roomTempLimitDays, 21);
+    for (let w = 12; w <= 95; w++) {
+      const band = DATA.dosing.bands.find((b) => w >= b.minLb && w <= b.maxLb);
+      assert.ok(band, `missing dosing band for ${w} lb`);
+    }
+    assert.equal(DATA.dosing.bands.find((b) => b.minLb === 18).ibuChild, '4 mL');
+    assert.equal(DATA.dosing.bands.find((b) => b.minLb === 72).acet, '15 mL');
   });
   test('PRN expiry, missing epinephrine, no-car, elevator, pets carrier, NWS alerts, backup nudge', () => {
     const st = household([{ name: 'Kid', age: { value: 7, unit: 'years', recordedAt: TODAY }, allergies: [{ name: 'Peanut', kind: 'food', severity: 'anaphylaxis' }],

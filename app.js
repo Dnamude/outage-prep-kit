@@ -1356,10 +1356,10 @@
 
       coldBox.appendChild(el('div', { class: 'stack-sm', style: 'margin-top:0.35rem' },
         el('div', { class: 'form-grid' }, rtDays.wrap, rtMaxF.wrap),
-        el('div', { class: 'field-hint' }, 'Typical limits (always verify your own package label):'),
+        el('div', { class: 'field-hint' }, 'Typical FDA label limits (always verify your carton — varies by brand & unopened vs. in-use):'),
         el('div', { class: 'chip-group' },
           ...S.MED_ROOM_TEMP_PRESETS.map((pr) => el('button', {
-            type: 'button', class: 'chip',
+            type: 'button', class: 'chip', title: pr.note || '',
             onclick: () => {
               med.roomTempLimitDays = pr.roomTempLimitDays;
               med.roomTempMaxF = pr.roomTempMaxF;
@@ -1368,7 +1368,8 @@
               persist();
             }
           }, `${pr.label}: ${pr.roomTempLimitDays}d ≤${pr.roomTempMaxF}°F`))
-        )
+        ),
+        el('div', { class: 'field-hint' }, 'Note: An evaporative Frio wallet protects against heat spikes in dry/moderate air, but does NOT refrigerate to 36–46°F or extend a drug\'s room-temp day limit.')
       ));
 
       customFreqWrap.appendChild(makeField({
@@ -2313,7 +2314,7 @@
       }
     });
     const wRange = el('input', {
-      type: 'range', min: 10, max: 50, step: 1, value: Math.min(50, Math.max(10, state.doseWeight)),
+      type: 'range', min: 10, max: 95, step: 1, value: Math.min(95, Math.max(10, state.doseWeight)),
       'aria-label': 'Slide child weight in pounds',
       style: 'flex:1;min-inline-size:160px;accent-color:var(--accent)',
       oninput: (e) => { state.doseWeight = Number(e.target.value); wInput.value = String(state.doseWeight); persist(); updateDoseReadout(); }
@@ -2368,7 +2369,7 @@
         ),
         el('label', { class: 'row', style: 'cursor:pointer;gap:0.35rem' },
           el('input', { type: 'checkbox', checked: wc.highAlt, style: 'width:18px;height:18px;accent-color:var(--accent)', onchange: (e) => { wc.highAlt = e.target.checked; persist(); updateWaterReadout(); } }),
-          'Altitude ≥ 5,000 ft (3-min boil)'
+          'Altitude ≥ 5,000 ft (3-min boil — EPA; CDC uses 6,500 ft)'
         )
       ),
       el('div', { id: 'water-readout' })
@@ -2377,7 +2378,7 @@
 
     // 6. Persistent Timers
     const presets = [
-      ['Fridge Closed Limit', 4 * 3600, '4 hr (FoodSafety.gov)'],
+      ['Fridge Closed Limit', 4 * 3600, '4 hr closed (>2h >40°F or >1h >90°F discard)'],
       ['RTF Formula Open', 2 * 3600, '2 hr unrefrigerated'],
       ['RTF Feed Started', 1 * 3600, '1 hr discard timer'],
       ['Breast Milk Room Temp', 4 * 3600, '4 hr (≤77°F, CDC)'],
@@ -2387,7 +2388,7 @@
       ['ClO₂ Tablet Wait', 4 * 3600, '4 hr out of sunlight'],
       ['Bottle Boil Sanitize', 5 * 60, '5 min daily boil'],
       ['Water Boil (1 min)', 60, 'Rolling boil <5,000 ft'],
-      ['Water Boil (3 min)', 180, 'Rolling boil ≥5,000 ft']
+      ['Water Boil (3 min)', 180, 'Rolling boil ≥5,000 ft (EPA)']
     ];
     root.appendChild(el('section', { id: 'timers-sec', class: 'card stack-sm', 'aria-labelledby': 'timers-h2' },
       el('h2', { id: 'timers-h2' }, '⏱️ Persistent Outage Safety Timers'),
@@ -2691,12 +2692,13 @@
       out.appendChild(el('div', { class: 'callout tip' },
         el('p', {}, w < 12
           ? 'Weight is under 12 lbs — call your pediatrician for an exact mL dose.'
-          : 'Weight is 48+ lbs — check the package label weight chart or consult your pediatrician for children 48–95+ lbs.')
+          : 'Weight is 96+ lbs — check the package label (adult / 12+ yrs dosing) or consult your doctor.')
       ));
       return;
     }
 
     const ibuBlocked = (age === '3to5m');
+    const ibuDropsNA = (!ibuBlocked && band.ibuInfant === '—');
     const acetCaution = (age === '3to5m' || age === '6to23m')
       ? 'Under age 2: confirm dose with pediatrician. Every 4+ hrs (max 5 doses / 24h).'
       : 'Every 4+ hours as needed (max 5 doses in 24 hours).';
@@ -2708,13 +2710,15 @@
         el('div', { class: 'dose-big' }, band.acet),
         el('div', { style: 'font-size:0.74rem' }, `Band ${band.label} · ${acetCaution}`)
       ),
-      el('div', { class: 'dose-box ' + (ibuBlocked ? 'blocked' : 'safe') },
+      el('div', { class: 'dose-box ' + (ibuBlocked ? 'blocked' : (ibuDropsNA ? 'warn' : 'safe')) },
         el('div', { style: 'font-size:0.76rem;font-weight:700' }, "Infants' Ibuprofen Drops"),
         el('div', { style: 'font-size:0.74rem;color:var(--ink-muted)' }, 'Concentrated: 50 mg / 1.25 mL'),
-        el('div', { class: 'dose-big' }, ibuBlocked ? 'DO NOT GIVE' : band.ibuInfant),
+        el('div', { class: 'dose-big' }, ibuBlocked ? 'DO NOT GIVE' : (ibuDropsNA ? "Use Children's" : band.ibuInfant)),
         el('div', { style: 'font-size:0.74rem' }, ibuBlocked
           ? '⛔ NEVER give ibuprofen under 6 months.'
-          : `Band ${band.label} · Every 6–8 hrs (≥6 mo ONLY). Double-check concentration!`)
+          : (ibuDropsNA
+            ? `Band ${band.label} · At 60+ lbs, use Children's Ibuprofen Liquid (100 mg/5 mL) or chewables per label.`
+            : `Band ${band.label} · Every 6–8 hrs (max 4 doses / 24h · ≥6 mo ONLY). Double-check concentration!`))
       ),
       el('div', { class: 'dose-box ' + (ibuBlocked ? 'blocked' : 'safe') },
         el('div', { style: 'font-size:0.76rem;font-weight:700' }, "Children's Ibuprofen Liquid"),
@@ -2722,7 +2726,7 @@
         el('div', { class: 'dose-big' }, ibuBlocked ? 'DO NOT GIVE' : band.ibuChild),
         el('div', { style: 'font-size:0.74rem' }, ibuBlocked
           ? '⛔ NEVER give ibuprofen under 6 months.'
-          : `Band ${band.label} · Every 6–8 hrs (≥6 mo ONLY). Different strength than Infants' drops!`)
+          : `Band ${band.label} · Every 6–8 hrs (max 4 doses / 24h · ≥6 mo ONLY). Different strength than Infants' drops!`)
       )
     ));
   }
@@ -2745,7 +2749,7 @@
           ),
           el('div', { style: 'font-size:0.8rem' },
             `For ${fmtGal(wc.gallons)} (${wc.cloudy ? 'cloudy/cold — 2× dose' : 'clear'}). Stir & wait 30 min; if no faint chlorine odor, repeat dose + wait 15 more min. ` +
-            `Rolling boil alternative: ${boilMin} full min (${wc.highAlt ? '≥5,000 ft' : '<5,000 ft'}).`
+            `Rolling boil alternative: ${boilMin} full min (${wc.highAlt ? '≥5,000 ft EPA; CDC uses 6,500 ft' : '<5,000 ft'}).`
           )
         ),
         el('button', {
@@ -2754,7 +2758,7 @@
         }, 'Start 30m Timer')
       ),
       el('p', { style: 'font-size:0.78rem;color:var(--danger-ink);margin-top:0.35rem' },
-        '⚠️ Plain unscented sodium hypochlorite ONLY (no splashless/scented; 1-yr shelf life). Bleach does NOT kill Cryptosporidium — filter via Sawyer Squeeze first for questionable water. For infant formula (<6 mo): RTF → sealed bottled → rolling boil → chemical last resort.'
+        '⚠️ Plain unscented sodium hypochlorite ONLY (no splashless/scented; 1-yr shelf life). Bleach does NOT kill Cryptosporidium — filter via Sawyer Squeeze first for questionable water. For infant formula: RTF first → sealed bottled → rolling boil (for <2 mo, premature, or immunocompromised babies, mix powder with boiled water cooled ≤5 min to ≥158°F/70°C to kill Cronobacter, then cool bottle quickly before feeding) → chemical last resort.'
       )
     ));
   }
