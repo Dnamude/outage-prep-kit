@@ -1,10 +1,12 @@
 /* Offline-First Service Worker — Emergency & Cyber Outage Prep Kit */
-const CACHE_NAME = 'prep-kit-offline-v2026.12.1';
+const CACHE_NAME = 'prep-kit-offline-v2026.12.2';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './data.js',
+  './state-engine.js',
+  './local-intel.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
@@ -17,7 +19,7 @@ const PRECACHE_ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
+      .then((cache) => Promise.all(PRECACHE_ASSETS.map((u) => cache.add(new Request(u, { cache: 'reload' })))))
       .then(() => self.skipWaiting())
   );
 });
@@ -33,7 +35,7 @@ self.addEventListener('activate', (event) => {
 });
 
 /* Cache-First for same-origin app shell (instant 0ms Airplane Mode launch),
-   with background refresh when online. Never intercept third-party retailer clicks. */
+   with background refresh when online. Never intercept third-party API or retailer requests. */
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -66,13 +68,22 @@ self.addEventListener('fetch', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'VERIFY_CACHE') {
     caches.open(CACHE_NAME).then(async (cache) => {
-      const keys = await cache.keys();
-      const urls = keys.map((k) => new URL(k.url).pathname);
+      const missing = [];
+      const urls = [];
+      for (const u of PRECACHE_ASSETS) {
+        const match = await cache.match(u, { ignoreSearch: true });
+        if (match) {
+          urls.push(u);
+        } else {
+          missing.push(u);
+        }
+      }
       event.ports[0]?.postMessage({
-        ok: keys.length >= PRECACHE_ASSETS.length - 1,
+        ok: missing.length === 0,
         cacheName: CACHE_NAME,
-        count: keys.length,
+        count: urls.length,
         expected: PRECACHE_ASSETS.length,
+        missing,
         urls
       });
     });

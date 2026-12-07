@@ -146,6 +146,10 @@
       <div class="stack-sm">
         <div class="field-label">Sync / Backup Between Phones (Offline JSON)</div>
         <p style="font-size:0.82rem;color:var(--ink-muted);margin:0">All checklists, household filters, timers, and your Private Med Card stay strictly on your device. Export a JSON file to back up or AirDrop/Quick Share to a partner's phone.</p>
+        <label class="row" style="cursor:pointer;font-size:0.84rem;min-block-size:var(--target-size)">
+          <input type="checkbox" id="chk-export-medical" checked style="width:20px;height:20px;accent-color:var(--accent)">
+          <span>Include medical details (medications, allergies, conditions, devices, blood type) in backup</span>
+        </label>
         <div class="row">
           <button type="button" id="btn-export-json" class="btn-secondary">Export Backup (.json)</button>
           <label class="btn-secondary" style="display:inline-flex;align-items:center;cursor:pointer;padding:0.5rem 0.9rem;border-radius:10px;border:1px solid var(--border-strong)">
@@ -174,9 +178,82 @@
     </form>
   </dialog>
 
+  <!-- NATIVE SHEET DIALOG: HOUSEHOLD MEMBER EDITOR -->
+  <dialog id="member-dialog" class="sheet" closedby="any" aria-labelledby="member-dlg-title">
+    <form id="member-dialog-form" class="sheet-form" method="dialog" novalidate>
+      <div class="sheet-head">
+        <h1 id="member-dlg-title" class="sheet-title">Edit Household Member</h1>
+        <button type="submit" value="close" formnovalidate class="btn-secondary" aria-label="Close member editor">Close</button>
+      </div>
+      <div id="member-dialog-body" class="sheet-body"></div>
+      <div id="member-dialog-foot" class="sheet-foot">
+        <button type="submit" value="done" class="btn-primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- NATIVE SHEET DIALOG: PET EDITOR -->
+  <dialog id="pet-dialog" class="sheet" closedby="any" aria-labelledby="pet-dlg-title">
+    <form id="pet-dialog-form" class="sheet-form" method="dialog" novalidate>
+      <div class="sheet-head">
+        <h1 id="pet-dlg-title" class="sheet-title">Edit Pet</h1>
+        <button type="submit" value="close" formnovalidate class="btn-secondary" aria-label="Close pet editor">Close</button>
+      </div>
+      <div id="pet-dialog-body" class="sheet-body"></div>
+      <div id="pet-dialog-foot" class="sheet-foot">
+        <button type="submit" value="done" class="btn-primary">Done</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- NATIVE SHEET DIALOG: CUSTOM SHOPPING / GO-BAG ITEM -->
+  <dialog id="custom-item-dialog" class="sheet" closedby="any" aria-labelledby="custom-item-dlg-title">
+    <form id="custom-item-dialog-form" class="sheet-form" method="dialog" novalidate>
+      <div class="sheet-head">
+        <h1 id="custom-item-dlg-title" class="sheet-title">Add Custom Item</h1>
+        <button type="submit" value="close" formnovalidate class="btn-secondary" aria-label="Close custom item dialog">Close</button>
+      </div>
+      <div id="custom-item-dialog-body" class="sheet-body"></div>
+      <div id="custom-item-dialog-foot" class="sheet-foot">
+        <button type="submit" value="cancel" formnovalidate class="btn-secondary">Cancel</button>
+        <button type="submit" value="save" class="btn-primary">Save Item</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- NATIVE SHEET DIALOG: CUSTOM / PINNED PLACE -->
+  <dialog id="custom-place-dialog" class="sheet" closedby="any" aria-labelledby="custom-place-dlg-title">
+    <form id="custom-place-dialog-form" class="sheet-form" method="dialog" novalidate>
+      <div class="sheet-head">
+        <h1 id="custom-place-dlg-title" class="sheet-title">Add Local Place</h1>
+        <button type="submit" value="close" formnovalidate class="btn-secondary" aria-label="Close custom place dialog">Close</button>
+      </div>
+      <div id="custom-place-dialog-body" class="sheet-body"></div>
+      <div id="custom-place-dialog-foot" class="sheet-foot">
+        <button type="submit" value="cancel" formnovalidate class="btn-secondary">Cancel</button>
+        <button type="submit" value="save" class="btn-primary">Save Place</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- NATIVE CONFIRMATION DIALOG FOR HOUSEHOLD PRESET OVERWRITE -->
+  <dialog id="confirm-preset-dialog" closedby="any" aria-labelledby="preset-confirm-title">
+    <div class="dialog-head">
+      <h1 id="preset-confirm-title" style="font-size:1.1rem">Apply household preset?</h1>
+    </div>
+    <p id="preset-confirm-desc" style="font-size:0.88rem;margin:0 0 1rem">You already have people in your household list. Do you want to replace your current roster or add the preset members to it?</p>
+    <form method="dialog" class="row" style="justify-content:flex-end">
+      <button type="submit" value="cancel" class="btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="append" class="btn-secondary">Add to my list</button>
+      <button type="submit" value="replace" class="btn-primary">Replace</button>
+    </form>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="./data.js"></script>
-  <script src="./app.js"></script>
+  <script src="./data.js" defer></script>
+  <script src="./state-engine.js" defer></script>
+  <script src="./local-intel.js" defer></script>
+  <script src="./app.js" defer></script>
 </body>
 </html>
