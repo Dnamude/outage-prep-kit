@@ -1823,6 +1823,406 @@ details.builder-sec[open] > summary::before { rotate: 0deg; }
   }
 }
 
+/* ==================== ACTION PLAYBOOKS (FIRST 15 MINUTES) ==================== */
+.playbooks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+details.playbook-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: clip;
+  scroll-margin-top: calc(var(--topbar-h) + env(safe-area-inset-top, 0px) + 12px);
+}
+details.playbook-card.relevant {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+}
+
+details.playbook-card > summary.playbook-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.6rem;
+  padding: 0.75rem 0.9rem;
+  cursor: pointer;
+  min-block-size: var(--target-size);
+}
+details.playbook-card > summary.playbook-summary::-webkit-details-marker {
+  display: none;
+}
+details.playbook-card > summary.playbook-summary:hover {
+  background: var(--surface-2);
+}
+details.playbook-card > summary.playbook-summary::before {
+  content: "";
+  inline-size: 1em;
+  block-size: 1em;
+  flex-shrink: 0;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat center / contain;
+  rotate: -90deg;
+}
+details.playbook-card[open] > summary.playbook-summary::before {
+  rotate: 0deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  details.playbook-card > summary.playbook-summary::before {
+    transition: rotate 0.2s ease;
+  }
+  details.playbook-card::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    contain: layout;
+    transition: block-size 0.25s ease, content-visibility 0.25s ease allow-discrete;
+  }
+  details.playbook-card:not([open])::details-content {
+    block-size: 0;
+  }
+}
+
+.playbook-icon {
+  font-size: 1.2rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.playbook-summary-text {
+  flex: 1 1 200px;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+.playbook-title {
+  font-weight: 700;
+  font-size: 0.94rem;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.playbook-subtitle {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+.playbook-summary-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+.playbook-relevant-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  background: var(--accent-bg);
+  border: 1px solid var(--alert-info-border);
+  color: var(--accent-ink);
+}
+.playbook-progress-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--ink);
+}
+.playbook-progress-pill.complete {
+  background: var(--ok-bg);
+  border-color: var(--ok-border);
+  color: var(--ok-ink);
+}
+
+.playbook-body {
+  padding: 0.65rem 0.9rem 0.85rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.playbook-step-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  padding: 0.5rem 0.7rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  transition: opacity 0.15s ease;
+}
+.playbook-step-item.urgent {
+  border-inline-start: 3px solid var(--danger-ink);
+}
+.playbook-step-item.checked {
+  opacity: 0.72;
+}
+.playbook-step-item.checked .playbook-step-text {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+label.playbook-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+  min-block-size: var(--target-size);
+  margin: 0;
+}
+label.playbook-step input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  margin: 0.12rem 0 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.playbook-step-content {
+  min-inline-size: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.playbook-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+.playbook-urgent-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  color: var(--danger-ink);
+}
+.playbook-step-text {
+  font-weight: 600;
+  font-size: 0.87rem;
+  line-height: 1.35;
+}
+.playbook-step-detail {
+  font-size: 0.79rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+.playbook-step-actions {
+  padding-inline-start: calc(22px + 0.6rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.playbook-timer-btn {
+  font-size: 0.8rem;
+  padding: 0.35rem 0.75rem;
+}
+.playbook-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
+}
+.playbook-source-link {
+  font-size: 0.78rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--target-size);
+}
+.playbook-reset-btn {
+  font-size: 0.78rem;
+  padding: 0.35rem 0.75rem;
+}
+
+/* ==================== CALENDAR MAINTENANCE REMINDERS (.ICS) ==================== */
+.ics-subsection {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+}
+.ics-summary-list {
+  display: flex;
+  flex-direction: column;
+}
+.ics-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.ics-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.82rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+.ics-item-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.ics-item-cadence {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-ink);
+}
+.ics-item-reason {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+/* ==================== OFFLINE SHUTOFF PHOTOS & LIGHTBOX ==================== */
+.photo-privacy-note {
+  margin: 0;
+  padding: 0.48rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-bg);
+  border: 1px solid var(--alert-info-border);
+  color: var(--ink);
+  font-size: 0.78rem;
+  line-height: 1.38;
+}
+.photo-slot {
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.photo-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.photo-thumb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.55rem 0.25rem 0.25rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  min-block-size: var(--target-size);
+}
+.photo-thumb-btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+.photo-thumb-img {
+  width: 56px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--surface-2);
+}
+.photo-thumb-meta {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.76rem;
+  line-height: 1.25;
+}
+.photo-slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.photo-upload-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-block-size: var(--target-size);
+  padding: 0.4rem 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.photo-upload-label:hover {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+}
+.photo-upload-label:has(input:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.photo-remove-btn {
+  font-size: 0.78rem;
+  padding: 0.35rem 0.65rem;
+}
+
+dialog.photo-viewer-dialog:modal {
+  max-width: min(760px, calc(100vw - 1.5rem));
+}
+.photo-viewer-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.photo-viewer-img {
+  max-inline-size: 100%;
+  max-block-size: min(65dvh, 540px);
+  width: auto;
+  height: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  object-fit: contain;
+  background: var(--surface-2);
+}
+.photo-viewer-meta {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+/* ==================== PRINT-ONLY FRIDGE SHEET (HIDDEN ON SCREEN) ==================== */
+.fridge-sheet-print,
+#fridge-sheet-print {
+  display: none;
+}
+
 /* ==================== OLED RED-LIGHT OVERRIDES FOR ALL NEW & LEGACY COLORED ELEMENTS ==================== */
 :root[data-redlight="on"] .status-dot { background: #ef4444; }
 :root[data-redlight="on"] .status-dot.offline { background: #b91c1c; }
@@ -1853,10 +2253,21 @@ details.builder-sec[open] > summary::before { rotate: 0deg; }
 :root[data-redlight="on"] .badge-boost,
 :root[data-redlight="on"] .badge-promoted,
 :root[data-redlight="on"] .badge-yours,
-:root[data-redlight="on"] .diet-callout {
+:root[data-redlight="on"] .diet-callout,
+:root[data-redlight="on"] .playbook-relevant-pill,
+:root[data-redlight="on"] .photo-privacy-note {
   background: #1f0707;
   border-color: #691d1d;
   color: #ff8a8a;
+}
+:root[data-redlight="on"] .playbook-progress-pill.complete {
+  background: #170808;
+  border-color: #5a1c1c;
+  color: #e87979;
+}
+:root[data-redlight="on"] .photo-thumb-img,
+:root[data-redlight="on"] .photo-viewer-img {
+  filter: brightness(0.88);
 }
 
 .toast {
@@ -1881,8 +2292,12 @@ details.builder-sec[open] > summary::before { rotate: 0deg; }
   .toast { bottom: 1.25rem; }
 }
 
-/* ==================== PRINT MED CARD & SHELTER TABLE STYLES ==================== */
+/* ==================== PRINT MED CARD, SHELTER TABLE & 1-PAGE FRIDGE SHEET ==================== */
 @media print {
+  @page {
+    size: letter portrait;
+    margin: 0.35in;
+  }
   .topbar, .bottom-nav, .no-print { display: none !important; }
   body { padding: 0; background: #fff; color: #000; }
   .card,
@@ -1899,6 +2314,171 @@ details.builder-sec[open] > summary::before { rotate: 0deg; }
   .table-wrapper { overflow: visible; border-color: #999; }
   .table-wrapper thead th { position: static; background: #eee; color: #000; border-bottom: 2px solid #666; }
   .table-wrapper tr { break-inside: avoid; page-break-inside: avoid; }
+
+  html[data-print-mode="fridge"] {
+    font-size: 9pt;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  html[data-print-mode="fridge"] body {
+    margin: 0;
+    padding: 0 !important;
+    min-block-size: auto;
+    background: #fff !important;
+    color: #111 !important;
+  }
+  html[data-print-mode="fridge"] .topbar,
+  html[data-print-mode="fridge"] .app-main,
+  html[data-print-mode="fridge"] .bottom-nav,
+  html[data-print-mode="fridge"] .toast,
+  html[data-print-mode="fridge"] dialog,
+  html[data-print-mode="fridge"] .ios-edge-guard {
+    display: none !important;
+  }
+  html[data-print-mode="fridge"] #fridge-sheet-print {
+    display: block !important;
+    color: #111 !important;
+    background: #fff !important;
+    font-size: 8.5pt;
+    line-height: 1.28;
+  }
+
+  .fridge-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 8px;
+    border-bottom: 2px solid #111;
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+  }
+  .fridge-title {
+    font-size: 12pt;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #111;
+  }
+  .fridge-sub {
+    font-size: 8.8pt;
+    font-weight: 600;
+    color: #222;
+  }
+  .fridge-meta {
+    font-size: 7.8pt;
+    color: #444;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .fridge-hotlines {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    margin-bottom: 7px;
+  }
+  .fridge-hotline-box {
+    border: 1px solid #666;
+    border-radius: 4px;
+    padding: 3px 6px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    background: #fafafa;
+  }
+  .fridge-hotline-box.urgent {
+    border: 1.5px solid #991b1b;
+    background: #fef2f2;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .fridge-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    align-items: start;
+  }
+  .fridge-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .fridge-box {
+    border: 1px solid #666;
+    border-radius: 5px;
+    padding: 5px 7px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    background: #fff;
+  }
+  .fridge-box h2 {
+    font-size: 9pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    margin: 0 0 3px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid #bbb;
+    color: #111;
+  }
+  .fridge-urgent-box {
+    border: 1.5px solid #991b1b;
+    background: #fef2f2;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .fridge-urgent-box h2 {
+    color: #7f1d1d;
+    border-bottom-color: #f19999;
+  }
+  .fridge-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 7.9pt;
+    margin-top: 2px;
+  }
+  .fridge-table th,
+  .fridge-table td {
+    border: 1px solid #999;
+    padding: 2px 4px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .fridge-table thead th {
+    background: #e5e7eb;
+    color: #111;
+    font-weight: 700;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .fridge-dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 2px 6px;
+    margin: 0;
+    font-size: 8.1pt;
+  }
+  .fridge-dl dt {
+    font-weight: 700;
+    color: #222;
+  }
+  .fridge-dl dd {
+    margin: 0;
+    color: #111;
+    overflow-wrap: anywhere;
+  }
+  .fridge-list {
+    margin: 0;
+    padding-left: 14px;
+    font-size: 8.1pt;
+    line-height: 1.26;
+  }
+  .fridge-list li {
+    margin-bottom: 2px;
+  }
+  .fridge-note {
+    margin: 2px 0 0;
+    font-size: 7.7pt;
+    color: #333;
+    line-height: 1.25;
+  }
 }
 
 /* ==================== REDUCED MOTION ==================== */

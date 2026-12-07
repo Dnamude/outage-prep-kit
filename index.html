@@ -97,6 +97,8 @@
     <section id="view-card" class="view stack" hidden aria-labelledby="card-h1"></section>
   </main>
 
+  <section id="fridge-sheet-print" class="fridge-sheet-print" aria-hidden="true"></section>
+
   <nav class="bottom-nav" aria-label="Mobile navigation">
     <button type="button" class="nav-item" data-nav="start" aria-current="page">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/></svg>
@@ -160,11 +162,21 @@
           <span>Include medical details (medications, allergies, conditions, devices, blood type) in backup</span>
         </label>
         <div class="row">
+          <button type="button" id="btn-share-plan" class="btn-primary">📤 Share Plan with Partner</button>
           <button type="button" id="btn-export-json" class="btn-secondary">Export Backup (.json)</button>
-          <label class="btn-secondary" style="display:inline-flex;align-items:center;cursor:pointer;padding:0.5rem 0.9rem;border-radius:10px;border:1px solid var(--border-strong)">
+          <label class="btn-secondary" style="display:inline-flex;align-items:center;cursor:pointer;padding:0.5rem 0.9rem;border-radius:10px;border:1px solid var(--border-strong);min-block-size:var(--target-size)">
             Import Backup (.json)
             <input type="file" id="input-import-json" accept="application/json,.json" class="sr-only">
           </label>
+        </div>
+      </div>
+
+      <div class="stack-sm ics-subsection">
+        <div class="field-label">Calendar Maintenance Reminders (.ics)</div>
+        <p class="field-hint" style="margin:0">One-tap offline calendar events for Spring/Fall DST sweeps, annual bleach replacement, and quarterly kid growth checks.</p>
+        <div id="ics-summary-list" class="ics-summary-list"></div>
+        <div class="row">
+          <button type="button" id="btn-export-ics" class="btn-secondary">📅 Add Reminders to Calendar (.ics)</button>
         </div>
       </div>
 
@@ -180,7 +192,7 @@
     <div class="dialog-head">
       <h1 id="reset-title" style="font-size:1.1rem">Reset all saved progress?</h1>
     </div>
-    <p style="font-size:0.88rem;margin:0 0 1rem">This clears your checked shopping items, Go-Bag checkmarks, maintenance dates, timers, and Private Med Card on this device. Export a backup first if you want to keep a copy.</p>
+    <p style="font-size:0.88rem;margin:0 0 1rem">This clears your checked shopping items, playbook &amp; Go-Bag checkmarks, maintenance dates, timers, Private Med Card, and offline shutoff photos on this device. Export a backup first if you want to keep a copy.</p>
     <form method="dialog" class="row" style="justify-content:flex-end">
       <button type="submit" value="cancel" class="btn-secondary" autofocus>Cancel</button>
       <button type="submit" value="confirm" class="btn-danger">Clear Device Data</button>
@@ -258,11 +270,29 @@
     </form>
   </dialog>
 
+  <!-- NATIVE MODAL: OFFLINE SHUTOFF PHOTO VIEWER -->
+  <dialog id="photo-viewer-dialog" class="photo-viewer-dialog" closedby="any" aria-labelledby="photo-viewer-title">
+    <div class="dialog-head">
+      <h1 id="photo-viewer-title" style="font-size:1.1rem">Shutoff Photo</h1>
+      <form method="dialog">
+        <button type="submit" class="btn-secondary" autofocus aria-label="Close photo viewer">Close</button>
+      </form>
+    </div>
+    <figure class="photo-viewer-figure">
+      <img id="photo-viewer-img" class="photo-viewer-img" alt="">
+      <figcaption id="photo-viewer-meta" class="photo-viewer-meta"></figcaption>
+    </figure>
+    <div class="row-between" style="margin-top:0.75rem">
+      <button type="button" id="btn-photo-viewer-delete" class="btn-danger">Delete Photo</button>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="./data.js" defer></script>
   <script src="./state-engine.js" defer></script>
   <script src="./local-intel.js" defer></script>
+  <script src="./kit-extras.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

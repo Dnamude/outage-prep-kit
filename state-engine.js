@@ -294,7 +294,7 @@
     custom: { shopItems: [], gobagItems: [] },
     storageMeta: { persistRequested: false, persisted: null, lastExportAt: '', lastVerifiedAt: '' },
     shopFilter: { tier: 'all', hideSkipped: true, hideDone: false, query: '' },
-    checked: {}, gobagChecked: {}, ritualChecked: {},
+    checked: {}, gobagChecked: {}, ritualChecked: {}, playbookChecked: {},
     ritualLastDone: { dst: '', kidGrowth: '' },
     guideTab: 'A', guideQuery: '',
     timers: [],
@@ -486,9 +486,19 @@
     return { id: str(o.id, 60) || uid('cg'), group: oneOf(o.group, ['backpack', 'carTote', 'lastMinute'], 'backpack'), text: str(o.text, 300) };
   }
 
-  function boolMap(o) {
+  function boolMap(o, maxKeyLen = 120, maxEntries = Infinity) {
     const out = {};
-    if (isObj(o)) for (const [k, v] of Object.entries(o)) if (v === true) out[str(k, 120)] = true;
+    if (isObj(o)) {
+      let count = 0;
+      for (const [k, v] of Object.entries(o)) {
+        if (v !== true) continue;
+        const key = str(k, maxKeyLen);
+        if (!key) continue;
+        if (!(key in out) && count >= maxEntries) break;
+        if (!(key in out)) count++;
+        out[key] = true;
+      }
+    }
     return out;
   }
 
@@ -588,6 +598,7 @@
     st.checked = boolMap(r.checked);
     st.gobagChecked = boolMap(r.gobagChecked);
     st.ritualChecked = boolMap(r.ritualChecked);
+    st.playbookChecked = boolMap(r.playbookChecked, 80, 200);
     st.guideTab = oneOf(st.guideTab, ['A', 'B', 'C', 'D'], 'A');
     st.timers = (Array.isArray(r.timers) ? r.timers : []).filter((t) => isObj(t) && Number.isFinite(Number(t.endAt))).map((t) => ({
       ...t, id: str(t.id, 60) || uid('t'), label: str(t.label, 120), endAt: Number(t.endAt),

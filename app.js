@@ -1,12 +1,13 @@
 /* Emergency & Cyber Outage Prep Kit — Offline-First App Engine (v2 UI)
    Zero external runtime dependencies; zero unsafe innerHTML; all user & API text rendered via textContent/DOM nodes.
-   Depends on: data.js (PREP_DATA), state-engine.js (PrepState), local-intel.js (PrepIntel). */
+   Depends on: data.js (PREP_DATA), state-engine.js (PrepState), local-intel.js (PrepIntel), kit-extras.js (PREP_EXTRAS). */
 (() => {
   'use strict';
 
   const DATA = window.PREP_DATA;
   const S = window.PrepState;
   const I = window.PrepIntel;
+  const X = window.PREP_EXTRAS || {};
   if (!DATA || !S || !I) return;
 
   let state = S.loadState();
@@ -25,6 +26,11 @@
   let activeMemberId = null;
   let activePetId = null;
   let customItemCtx = { mode: 'shop', id: null };
+  const openPlaybooks = new Set();
+  let shutoffPhotos = {};
+  const photoUrls = new Map();
+  let activePhotoSlot = null;
+  let fridgePrintCleanupTimer = null;
 
   const getP = () => S.deriveProfile(state, intel, S.todayISO());
   const getReadinessEnv = () => (storageReadiness
@@ -747,6 +753,7 @@
 
     // 11. Offline Readiness Vault & Quick Upkeep
     root.appendChild(renderReadinessCard());
+    root.appendChild(renderIcsReminderCard(P));
   }
 
   function renderBuilderAccordion(P) {
@@ -2256,6 +2263,10 @@
       )
     ));
 
+    // 1.5 First 15 Minutes — Action Playbooks
+    const pbCard = renderPlaybooksCard(P);
+    if (pbCard) root.appendChild(pbCard);
+
     // 2. Household Critical Medical & Evac Sheet
     root.appendChild(renderCrisisRosterSection(P, today));
 
@@ -2451,6 +2462,146 @@
         );
       })
     ));
+  }
+
+  function renderPlaybooksCard(P) {
+    const playbooks = typeof X.sortPlaybooksForProfile === 'function'
+      ? X.sortPlaybooksForProfile(P)
+      : (Array.isArray(X.PLAYBOOKS) ? X.PLAYBOOKS.map((p) => ({ ...p, relevant: false })) : []);
+    if (!playbooks.length) return null;
+
+    const detailsNodes = playbooks.map((pb) => {
+      const total = pb.steps.length;
+      const countDone = () => pb.steps.filter((s) => Boolean(state.playbookChecked[s.id])).length;
+      const initialDone = countDone();
+      const progressBadge = el('span', {
+        class: 'playbook-progress-pill' + (initialDone === total && total > 0 ? ' complete' : '')
+      }, initialDone === total && total > 0 ? `✓ ${initialDone}/${total}` : `${initialDone}/${total}`);
+
+      const updateProgress = () => {
+        const d = countDone();
+        progressBadge.textContent = d === total && total > 0 ? `✓ ${d}/${total}` : `${d}/${total}`;
+        progressBadge.classList.toggle('complete', d === total && total > 0);
+      };
+
+      const stepRefs = [];
+      const stepNodes = pb.steps.map((step) => {
+        const isDone = Boolean(state.playbookChecked[step.id]);
+        const itemEl = el('div', {
+          class: 'playbook-step-item' + (step.urgent ? ' urgent' : '') + (isDone ? ' checked' : '')
+        });
+        const chkEl = el('input', {
+          type: 'checkbox',
+          checked: isDone,
+          onchange: (e) => {
+            if (e.currentTarget.checked) state.playbookChecked[step.id] = true;
+            else delete state.playbookChecked[step.id];
+            itemEl.classList.toggle('checked', e.currentTarget.checked);
+            persist();
+            updateProgress();
+          }
+        });
+        stepRefs.push({ step, itemEl, chkEl });
+
+        itemEl.appendChild(el('label', { class: 'playbook-step' },
+          chkEl,
+          el('span', { class: 'playbook-step-content' },
+            el('span', { class: 'playbook-step-head' },
+              step.urgent ? el('span', { class: 'playbook-urgent-pill' }, 'URGENT') : null,
+              el('span', { class: 'playbook-step-text' }, step.text)
+            ),
+            step.detail && step.detail !== step.text
+              ? el('span', { class: 'playbook-step-detail' }, step.detail)
+              : null
+          )
+        ));
+
+        if (step.timerAction) {
+          const act = step.timerAction;
+          itemEl.appendChild(el('div', { class: 'playbook-step-actions' },
+            el('button', {
+              type: 'button',
+              class: 'btn-secondary playbook-timer-btn',
+              onclick: () => {
+                const durSec = Math.max(60, Math.round((Number(act.durationMin) || 240) * 60));
+                const running = state.timers.some((t) =>
+                  t.endAt > Date.now() && (
+                    t.label === act.timerName ||
+                    (act.durationMin === 240 && t.label === 'Fridge Closed Limit')
+                  )
+                );
+                if (running) {
+                  showToast(`${act.timerName} is already running`);
+                } else {
+                  startTimer(act.timerName, durSec, { silent: true });
+                  showToast(act.durationMin === 240 ? 'Started 4h Fridge Timer' : `Started ${act.timerName}`);
+                }
+              }
+            }, `⏱️ ${act.label}`)
+          ));
+        }
+
+        return itemEl;
+      });
+
+      const sourceNode = (pb.sourceUrl && pb.sourceUrl.startsWith('https://'))
+        ? el('a', {
+          class: 'playbook-source-link',
+          href: pb.sourceUrl,
+          target: '_blank',
+          rel: 'noopener noreferrer'
+        }, `Source: ${pb.sourceLabel} ↗`)
+        : el('span', { class: 'field-hint', style: 'margin:0' }, pb.sourceLabel || '');
+
+      const resetBtn = el('button', {
+        type: 'button',
+        class: 'btn-secondary playbook-reset-btn',
+        'aria-label': `Reset steps for ${pb.title}`,
+        onclick: () => {
+          for (const ref of stepRefs) {
+            delete state.playbookChecked[ref.step.id];
+            ref.chkEl.checked = false;
+            ref.itemEl.classList.remove('checked');
+          }
+          persist(true);
+          updateProgress();
+          showToast(`Reset ${pb.title} steps`);
+        }
+      }, 'Reset steps');
+
+      return el('details', {
+        class: 'playbook-card' + (pb.relevant ? ' relevant' : ''),
+        open: openPlaybooks.has(pb.id),
+        ontoggle: (e) => {
+          if (e.currentTarget.open) openPlaybooks.add(pb.id);
+          else openPlaybooks.delete(pb.id);
+        }
+      },
+        el('summary', { class: 'playbook-summary' },
+          el('span', { class: 'playbook-icon', 'aria-hidden': 'true' }, pb.icon),
+          el('span', { class: 'playbook-summary-text' },
+            el('span', { class: 'playbook-title' }, pb.title),
+            el('span', { class: 'playbook-subtitle' }, pb.subtitle)
+          ),
+          el('span', { class: 'playbook-summary-meta' },
+            pb.relevant ? el('span', { class: 'playbook-relevant-pill' }, 'Matches your hazards') : null,
+            progressBadge
+          )
+        ),
+        el('div', { class: 'playbook-body' },
+          ...stepNodes,
+          el('div', { class: 'playbook-footer' }, sourceNode, resetBtn)
+        )
+      );
+    });
+
+    return el('section', { class: 'card stack-sm playbooks-section', 'aria-labelledby': 'playbooks-heading' },
+      el('div', { class: 'stack-sm', style: 'gap:0.2rem' },
+        el('h2', { id: 'playbooks-heading' }, '⚡ First 15 Minutes — Action Playbooks'),
+        el('p', { class: 'field-hint', style: 'margin:0' }, 'Immediate triage checklists prioritized for your selected hazards. Open as many as you need — progress saves offline.')
+      ),
+      el('div', { class: 'playbooks-list' }, ...detailsNodes)
+    );
   }
 
   function renderCrisisRosterSection(P, today) {
@@ -2651,21 +2802,23 @@
   function renderShutoffsSection() {
     const h = state.home;
     const boxes = [
-      ['Gas Shutoff', h.gasShutoff.location || 'Not entered', h.gasShutoff.toolLocation ? `Wrench: ${h.gasShutoff.toolLocation}` : 'Only shut off gas if you smell gas or hear hissing'],
-      ['Water Main', h.waterMain.location || 'Not entered', 'Shut off if pipes burst or sewage backs up'],
-      ['Electrical Panel', h.breakerPanel.location || 'Not entered', 'Flip off before floodwater enters or on downed lines'],
-      ['Cash & Documents', h.documents.location || h.cash.location || 'Not entered', h.cash.amount !== null ? `Cash saved: $${h.cash.amount.toLocaleString('en-US')}` : 'Keep IDs, Rx list, and small bills together']
+      ['gas', 'Gas Shutoff', h.gasShutoff.location || 'Not entered', h.gasShutoff.toolLocation ? `Wrench: ${h.gasShutoff.toolLocation}` : 'Only shut off gas if you smell gas or hear hissing'],
+      ['water', 'Water Main', h.waterMain.location || 'Not entered', 'Shut off if pipes burst or sewage backs up'],
+      ['breaker', 'Electrical Panel', h.breakerPanel.location || 'Not entered', 'Flip off before floodwater enters or on downed lines'],
+      ['docs', 'Cash & Documents', h.documents.location || h.cash.location || 'Not entered', h.cash.amount !== null ? `Cash saved: $${h.cash.amount.toLocaleString('en-US')}` : 'Keep IDs, Rx list, and small bills together']
     ];
     return el('section', { class: 'card stack-sm', 'aria-labelledby': 'shutoffs-h2' },
       el('div', { class: 'row-between' },
         el('h2', { id: 'shutoffs-h2' }, '🔧 Home Shutoffs Quick Reference'),
         el('button', { type: 'button', class: 'guide-jump-btn', onclick: () => openBuilderSection('home') }, 'Edit Locations →')
       ),
+      el('p', { class: 'photo-privacy-note' }, '🔒 Photos are compressed (~100–200 KB) and stored strictly on this device (IndexedDB) — never uploaded or included in JSON backups.'),
       el('div', { class: 'shutoff-grid' },
-        ...boxes.map(([title, loc, sub]) => el('div', { class: 'repeatable-card' },
+        ...boxes.map(([slotKey, title, loc, sub]) => el('div', { class: 'repeatable-card' },
           el('strong', { style: 'font-size:0.86rem' }, title),
           el('div', { style: 'font-size:0.86rem' }, loc),
-          el('div', { class: 'field-hint', style: 'margin:0' }, sub)
+          el('div', { class: 'field-hint', style: 'margin:0' }, sub),
+          renderPhotoSlot(slotKey, title)
         ))
       )
     );
@@ -3026,12 +3179,19 @@
           }, 'Log Kid Check') : null
         )
       ));
+      body.appendChild(renderIcsReminderCard(P));
     }
 
     active.sections.forEach((sec, idx) => {
       body.appendChild(el('details', { class: 'guide-sec', id: 'guide-sec-' + sec.id, open: idx === 0 },
         el('summary', {}, sec.title),
         el('div', { class: 'guide-sec-body' },
+          sec.id === 'D3' ? el('div', { class: 'row', style: 'margin-top:0.35rem' },
+            el('button', {
+              type: 'button', class: 'btn-secondary', style: 'font-size:0.82rem',
+              onclick: () => triggerIcsDownload(getP())
+            }, '📅 Add Reminders to Calendar (.ics)')
+          ) : null,
           renderSectionBlocks(sec.blocks, sec.id),
           el('div', { style: 'margin-top:0.5rem;padding-top:0.5rem;border-top:1px solid var(--border)' },
             el('button', { type: 'button', class: 'guide-jump-btn', onclick: () => setView('shop') }, '↩ Back to Shopping List')
@@ -3053,7 +3213,19 @@
     root.appendChild(el('div', { class: 'hero-card stack-sm' },
       el('div', { class: 'row-between' },
         el('h1', { id: 'card-h1' }, '🪪 My Offline Medication, Home & Meetup Card'),
-        el('div', { class: 'row no-print' },
+        el('div', { class: 'row no-print card-top-actions' },
+          el('button', {
+            type: 'button', id: 'btn-print-fridge', class: 'btn-primary', style: 'font-size:0.82rem',
+            onclick: () => printFridgeSheet()
+          }, '📋 Print 1-Page Fridge / Caregiver Sheet'),
+          el('button', {
+            type: 'button', class: 'btn-secondary', style: 'font-size:0.82rem',
+            onclick: () => { cleanupFridgePrint(); window.print(); }
+          }, '🖨️ Print Full Card'),
+          el('button', {
+            type: 'button', id: 'btn-share-plan-card', class: 'btn-secondary', style: 'font-size:0.82rem',
+            onclick: () => sharePlanWithPartner()
+          }, '📤 Share Plan with Partner'),
           el('button', {
             type: 'button', class: 'btn-secondary', style: 'font-size:0.82rem',
             onclick: () => {
@@ -3063,8 +3235,7 @@
               persist(true);
               openMemberDialog(nm.id);
             }
-          }, '+ Add Person'),
-          el('button', { type: 'button', class: 'btn-primary', style: 'font-size:0.82rem', onclick: () => window.print() }, '🖨️ Print / Save PDF')
+          }, '+ Add Person')
         )
       ),
       el('div', { class: 'callout ok' },
@@ -3197,8 +3368,15 @@
 
     // Home Logistics, Utilities & Insurance
     const h = state.home;
+    const cardPhotoSlots = [
+      ['gas', 'Gas Shutoff', h.gasShutoff.location || 'Location not entered'],
+      ['water', 'Water Main', h.waterMain.location || 'Location not entered'],
+      ['breaker', 'Electrical Panel', h.breakerPanel.location || 'Location not entered'],
+      ['docs', 'Docs & Meetup Map', h.documents.location || h.cash.location || 'Location not entered']
+    ];
     root.appendChild(el('section', { class: 'card stack-sm wallet-card' },
       el('h2', {}, 'Home Shutoffs, Utilities & Insurance'),
+      el('p', { class: 'photo-privacy-note no-print' }, '🔒 Photos are compressed (~100–200 KB) and stored strictly on this device (IndexedDB) — never uploaded or included in JSON backups.'),
       el('div', { class: 'form-grid' },
         makeField({ label: 'Gas shutoff location', value: h.gasShutoff.location, placeholder: 'Where is the meter valve?', oninput: (e) => { h.gasShutoff.location = e.target.value; persist(); } }).wrap,
         makeField({ label: 'Gas wrench location', value: h.gasShutoff.toolLocation, placeholder: 'Where is the 12–15 in wrench?', oninput: (e) => { h.gasShutoff.toolLocation = e.target.value; persist(); } }).wrap,
@@ -3215,6 +3393,13 @@
         makeField({ label: 'Home / renters insurance carrier', value: h.insurance.homeCarrier, placeholder: 'Insurance company', oninput: (e) => { h.insurance.homeCarrier = e.target.value; persist(); } }).wrap,
         makeField({ label: 'Policy #', value: h.insurance.policy, placeholder: 'Policy number', oninput: (e) => { h.insurance.policy = e.target.value; persist(); } }).wrap,
         makeField({ label: 'Insurance claims phone', value: h.insurance.phone, placeholder: '(xxx) xxx-xxxx', oninput: (e) => { h.insurance.phone = e.target.value; persist(); } }).wrap
+      ),
+      el('div', { class: 'shutoff-grid no-print' },
+        ...cardPhotoSlots.map(([slotKey, label, loc]) => el('div', { class: 'repeatable-card' },
+          el('strong', { style: 'font-size:0.86rem' }, label),
+          el('div', { class: 'field-hint', style: 'margin:0' }, loc),
+          renderPhotoSlot(slotKey, label)
+        ))
       ),
       makeField({ label: 'Household notes', type: 'textarea', value: h.notes, placeholder: 'Gate codes, generator instructions, safe-room notes…', oninput: (e) => { h.notes = e.target.value; persist(); } }).wrap
     ));
@@ -3371,6 +3556,474 @@
     const calmChk = document.getElementById('chk-calm-mode');
     if (calmChk) calmChk.checked = Boolean(state.prefs.calmMode);
     syncSettingsStorageUI();
+    renderIcsSummaryList(document.getElementById('ics-summary-list'), getP());
+  }
+
+  /* ==================== CALENDAR MAINTENANCE (.ICS), SHUTOFF PHOTOS, FRIDGE SHEET & PARTNER SHARE ==================== */
+  function renderIcsSummaryList(container, P) {
+    if (!container) return;
+    const summary = typeof X.getMaintenanceSummary === 'function' ? X.getMaintenanceSummary(P) : [];
+    const active = summary.filter((ev) => ev.included);
+    if (!active.length) {
+      container.replaceChildren(el('p', { class: 'field-hint', style: 'margin:0' }, 'Calendar maintenance reminders unavailable.'));
+      return;
+    }
+    container.replaceChildren(
+      el('ul', { class: 'ics-list' },
+        ...active.map((ev) => el('li', { class: 'ics-item' },
+          el('div', { class: 'ics-item-head' },
+            el('strong', {}, ev.title),
+            el('span', { class: 'ics-item-cadence' }, ev.cadence)
+          ),
+          el('div', { class: 'ics-item-reason' }, ev.reason)
+        ))
+      ),
+      !P.hasKids
+        ? el('p', { class: 'field-hint', style: 'margin:0.35rem 0 0' }, 'Quarterly Kid Weight & Dosing checks are added automatically when children are in your household.')
+        : null
+    );
+  }
+
+  function triggerIcsDownload(P) {
+    if (typeof X.downloadMaintenanceICS !== 'function') {
+      showToast('Calendar reminder export is unavailable');
+      return;
+    }
+    const res = X.downloadMaintenanceICS(P);
+    if (res && res.downloaded) {
+      const count = typeof X.getMaintenanceSummary === 'function'
+        ? X.getMaintenanceSummary(P).filter((ev) => ev.included).length
+        : 3;
+      showToast(`Downloaded ${count} calendar reminder${count === 1 ? '' : 's'} (.ics)`);
+    } else {
+      showToast('Could not export calendar reminders on this device');
+    }
+  }
+
+  function renderIcsReminderCard(P) {
+    const hId = nextId('ics-h2');
+    const listWrap = el('div', { class: 'ics-summary-list' });
+    renderIcsSummaryList(listWrap, P);
+    return el('section', { class: 'card stack-sm ics-card', 'aria-labelledby': hId },
+      el('div', { class: 'row-between' },
+        el('h2', { id: hId }, '📅 Calendar Maintenance Reminders (.ics)'),
+        el('button', {
+          type: 'button',
+          class: 'btn-secondary',
+          style: 'font-size:0.82rem',
+          onclick: () => triggerIcsDownload(getP())
+        }, '📅 Add Reminders to Calendar (.ics)')
+      ),
+      el('p', { class: 'field-hint', style: 'margin:0' }, 'Import these offline recurring reminders into Apple Calendar, Google Calendar, or Outlook (1-day alert included):'),
+      listWrap
+    );
+  }
+
+  function revokeAllPhotoUrls() {
+    for (const entry of photoUrls.values()) {
+      try { URL.revokeObjectURL(entry.url); } catch {}
+    }
+    photoUrls.clear();
+  }
+
+  function revokeStaleUrls(urls) {
+    if (!Array.isArray(urls) || !urls.length) return;
+    for (const url of urls) {
+      try { URL.revokeObjectURL(url); } catch {}
+    }
+  }
+
+  function syncPhotoUrls(deferRevoke = false) {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      photoUrls.clear();
+      return [];
+    }
+    const stale = [];
+    const nextKeys = new Set(Object.keys(shutoffPhotos || {}));
+    for (const [slot, entry] of [...photoUrls.entries()]) {
+      const rec = shutoffPhotos[slot];
+      if (!nextKeys.has(slot) || !rec || !rec.blob || entry.blob !== rec.blob) {
+        stale.push(entry.url);
+        photoUrls.delete(slot);
+      }
+    }
+    for (const [slot, rec] of Object.entries(shutoffPhotos || {})) {
+      if (rec && rec.blob instanceof Blob && !photoUrls.has(slot)) {
+        photoUrls.set(slot, { url: URL.createObjectURL(rec.blob), blob: rec.blob });
+      }
+    }
+    if (!deferRevoke) revokeStaleUrls(stale);
+    return stale;
+  }
+
+  async function loadShutoffPhotos(opts = {}) {
+    if (!X.photoStore || typeof X.photoStore.getAllPhotos !== 'function') return [];
+    try {
+      const all = await X.photoStore.getAllPhotos();
+      shutoffPhotos = all && typeof all === 'object' ? all : {};
+      return syncPhotoUrls(Boolean(opts.deferRevoke));
+    } catch {
+      return [];
+    }
+  }
+
+  async function handleAttachShutoffPhoto(slotKey, label, file) {
+    if (!file) return;
+    if (!X.photoStore || typeof X.photoStore.isSupported !== 'function' || !X.photoStore.isSupported()) {
+      showToast('Offline photo storage is not supported in this browser');
+      return;
+    }
+    if (file.type && !file.type.startsWith('image/')) {
+      showToast('Please select an image file');
+      return;
+    }
+    try {
+      const compressed = await X.photoStore.compressImageFile(file, { maxEdge: 1200, quality: 0.78 });
+      await X.photoStore.savePhoto(slotKey, {
+        blob: compressed.blob,
+        width: compressed.width,
+        height: compressed.height,
+        sizeBytes: compressed.sizeBytes,
+        mimeType: compressed.mimeType,
+        updatedAt: new Date().toISOString()
+      });
+      const stale = await loadShutoffPhotos({ deferRevoke: true });
+      renderActiveView();
+      revokeStaleUrls(stale);
+      const kb = Math.max(1, Math.round((compressed.sizeBytes || 0) / 1024));
+      showToast(`Saved ${label} photo (${kb} KB)`);
+    } catch {
+      showToast('Could not process image file — try a JPEG or PNG photo');
+    }
+  }
+
+  async function handleDeleteShutoffPhoto(slotKey, label) {
+    if (!X.photoStore || typeof X.photoStore.deletePhoto !== 'function') return false;
+    try {
+      await X.photoStore.deletePhoto(slotKey);
+      const stale = await loadShutoffPhotos({ deferRevoke: true });
+      renderActiveView();
+      revokeStaleUrls(stale);
+      showToast(`Removed ${label} photo`);
+      return true;
+    } catch {
+      showToast('Could not remove photo');
+      return false;
+    }
+  }
+
+  function openPhotoViewer(slotKey, label) {
+    const rec = shutoffPhotos[slotKey];
+    const entry = photoUrls.get(slotKey);
+    const dlg = document.getElementById('photo-viewer-dialog');
+    const titleEl = document.getElementById('photo-viewer-title');
+    const imgEl = document.getElementById('photo-viewer-img');
+    const metaEl = document.getElementById('photo-viewer-meta');
+    if (!rec || !entry?.url || !dlg || !imgEl) return;
+
+    activePhotoSlot = { slotKey, label };
+    if (titleEl) titleEl.textContent = `${label} Photo`;
+    imgEl.src = entry.url;
+    imgEl.alt = `${label} shutoff reference photo`;
+    if (metaEl) {
+      const kb = Math.max(1, Math.round((rec.sizeBytes || rec.blob?.size || 0) / 1024));
+      const dims = rec.width && rec.height ? `${rec.width}×${rec.height} px` : '';
+      const saved = rec.updatedAt ? `Saved ${fmtTimestamp(rec.updatedAt)}` : '';
+      metaEl.textContent = [dims, `${kb} KB`, saved, 'Stored offline on this device only'].filter(Boolean).join(' · ');
+    }
+    if (!dlg.open) dlg.showModal();
+  }
+
+  function renderPhotoSlot(slotKey, label) {
+    if (!X.photoStore || typeof X.photoStore.isSupported !== 'function' || !X.photoStore.isSupported()) {
+      return el('div', { class: 'photo-slot' },
+        el('p', { class: 'field-hint', style: 'margin:0' }, 'Offline photo storage is unavailable in this browser.')
+      );
+    }
+    const makeUploadLabel = (btnText, ariaLabel) => el('label', { class: 'photo-upload-label' },
+      btnText,
+      el('input', {
+        type: 'file',
+        accept: 'image/*',
+        class: 'sr-only',
+        'aria-label': ariaLabel,
+        onchange: async (e) => {
+          const input = e.currentTarget;
+          const file = input.files?.[0];
+          input.value = '';
+          if (file) await handleAttachShutoffPhoto(slotKey, label, file);
+        }
+      })
+    );
+
+    const rec = shutoffPhotos[slotKey];
+    const entry = photoUrls.get(slotKey);
+    if (rec && entry?.url) {
+      const kb = Math.max(1, Math.round((rec.sizeBytes || rec.blob?.size || 0) / 1024));
+      return el('div', { class: 'photo-slot has-photo' },
+        el('div', { class: 'photo-slot-row' },
+          el('button', {
+            type: 'button',
+            class: 'photo-thumb-btn',
+            'aria-label': `View ${label} photo (${kb} KB)`,
+            onclick: () => openPhotoViewer(slotKey, label)
+          },
+            el('img', {
+              class: 'photo-thumb-img',
+              src: entry.url,
+              alt: `${label} reference thumbnail`,
+              width: 56,
+              height: 44
+            }),
+            el('span', { class: 'photo-thumb-meta' },
+              el('strong', {}, 'View photo'),
+              el('span', { style: 'color:var(--ink-muted)' }, `${kb} KB · Tap to zoom`)
+            )
+          ),
+          el('div', { class: 'photo-slot-actions' },
+            makeUploadLabel('🔄 Retake', `Retake photo for ${label}`),
+            el('button', {
+              type: 'button',
+              class: 'btn-danger photo-remove-btn',
+              'aria-label': `Remove ${label} photo`,
+              onclick: () => handleDeleteShutoffPhoto(slotKey, label)
+            }, 'Remove')
+          )
+        )
+      );
+    }
+
+    return el('div', { class: 'photo-slot' },
+      makeUploadLabel(`📷 Attach ${label} Photo`, `Attach photo for ${label}`)
+    );
+  }
+
+  function cleanupFridgePrint() {
+    if (fridgePrintCleanupTimer) {
+      clearTimeout(fridgePrintCleanupTimer);
+      fridgePrintCleanupTimer = null;
+    }
+    delete document.documentElement.dataset.printMode;
+    const sheetEl = document.getElementById('fridge-sheet-print');
+    if (sheetEl) {
+      sheetEl.setAttribute('aria-hidden', 'true');
+      sheetEl.replaceChildren();
+    }
+  }
+
+  function printFridgeSheet() {
+    const container = document.getElementById('fridge-sheet-print');
+    if (!container || typeof X.buildFridgeSheetData !== 'function') {
+      cleanupFridgePrint();
+      window.print();
+      return;
+    }
+    if (fridgePrintCleanupTimer) {
+      clearTimeout(fridgePrintCleanupTimer);
+      fridgePrintCleanupTimer = null;
+    }
+    const P = getP();
+    const sheet = X.buildFridgeSheetData(state, P, intel, DATA, S.todayISO());
+
+    const makeDl = (pairs) => el('dl', { class: 'fridge-dl' },
+      ...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v || '—')])
+    );
+
+    const header = el('div', { class: 'fridge-header' },
+      el('div', {},
+        el('div', { class: 'fridge-title' }, '🚨 HOUSEHOLD EMERGENCY & CAREGIVER FRIDGE SHEET'),
+        el('div', { class: 'fridge-sub' }, [sheet.householdTitle, sheet.locationLabel].filter(Boolean).join(' · '))
+      ),
+      el('div', { class: 'fridge-meta' },
+        el('div', {}, `Updated ${sheet.generatedDate}`),
+        el('div', {}, '1-Page Fridge / Caregiver Copy')
+      )
+    );
+
+    const hotlinesStrip = el('div', { class: 'fridge-hotlines' },
+      ...sheet.hotlines.map((h) => el('div', { class: 'fridge-hotline-box' + (h.urgent ? ' urgent' : '') },
+        el('div', { style: 'display:flex;justify-content:space-between;gap:6px;align-items:baseline' },
+          el('strong', {}, h.name),
+          el('span', { style: 'font-family:var(--font-mono);font-weight:800;white-space:nowrap;flex-shrink:0' }, h.number)
+        ),
+        h.note ? el('div', { class: 'fridge-note' }, h.note) : null
+      ))
+    );
+
+    const kidsBox = el('div', { class: 'fridge-box' },
+      el('h2', {}, '🩺 Kids Weight-Based Dosing (AAP)'),
+      sheet.kids.length
+        ? [
+          el('table', { class: 'fridge-table' },
+            el('thead', {},
+              el('tr', {},
+                el('th', { scope: 'col' }, 'Child'),
+                el('th', { scope: 'col' }, 'Weight'),
+                el('th', { scope: 'col' }, 'Acetaminophen'),
+                el('th', { scope: 'col' }, 'Ibuprofen (≥6 mo)')
+              )
+            ),
+            el('tbody', {},
+              ...sheet.kids.map((k) => {
+                const ibuTxt = (k.ibuInfantDose && k.ibuInfantDose !== '—' && k.ibuInfantDose !== k.ibuChildDose && !/^(NEVER|Add|Call|Confirm|Adult)/i.test(k.ibuInfantDose))
+                  ? `${k.ibuChildDose} Child / ${k.ibuInfantDose} Inf`
+                  : k.ibuDose;
+                return el('tr', {},
+                  el('th', { scope: 'row' }, `${k.name}${k.ageLabel ? ` (${k.ageLabel})` : ''}`),
+                  el('td', {}, k.weightLb !== null ? `${k.weightLb} lb (${k.bandLabel})` : k.bandLabel),
+                  el('td', {}, k.acetDose),
+                  el('td', {}, ibuTxt)
+                );
+              })
+            )
+          ),
+          el('ul', { class: 'fridge-list', style: 'margin-top:3px' },
+            el('li', {}, 'Use ONLY the syringe packaged with that bottle (Acet: 160 mg/5 mL · Ibu Child: 100 mg/5 mL · Ibu Infant: 50 mg/1.25 mL).'),
+            ...sheet.kids.filter((k) => k.warning).map((k) => el('li', {}, `${k.name}: ${k.warning}`))
+          )
+        ]
+        : el('p', { class: 'fridge-note' }, 'No children under 18 listed. Always dose pediatric liquids by current weight with the bottle syringe.')
+    );
+
+    const hasUrgentAllergy = sheet.allergies.some((a) => a.severity === 'anaphylaxis' || a.hasEpi);
+    const allergiesBox = el('div', { class: 'fridge-box' + (hasUrgentAllergy ? ' fridge-urgent-box' : '') },
+      el('h2', {}, '🚨 Allergies & Epinephrine'),
+      sheet.allergies.length
+        ? el('ul', { class: 'fridge-list' },
+          ...sheet.allergies.map((a) => el('li', {},
+            el('strong', {}, `${a.memberName}: ${a.allergen}`),
+            a.severity ? ` [${a.severity.toUpperCase()}]` : '',
+            a.reaction ? ` — ${a.reaction}` : '',
+            a.hasEpi ? ' · CARRIES EPINEPHRINE' : ''
+          ))
+        )
+        : el('p', { class: 'fridge-note' }, 'No household allergies entered in My Card.')
+    );
+
+    const medsBox = el('div', { class: 'fridge-box' },
+      el('h2', {}, '💊 Critical & Cold-Chain Medications'),
+      sheet.criticalMeds.length
+        ? el('ul', { class: 'fridge-list' },
+          ...sheet.criticalMeds.map((m) => el('li', {},
+            el('strong', {}, `${m.ownerName ? `${m.ownerName}: ` : ''}${m.name}`),
+            m.strength ? ` (${m.strength})` : '',
+            m.critical ? ' [CRITICAL]' : '',
+            m.coldChain ? ` [COLD${m.roomTempLimitDays ? `, ${m.roomTempLimitDays}d ≤${m.roomTempMaxF || 77}°F` : ''}]` : '',
+            m.notes ? ` — ${m.notes}` : ''
+          ))
+        )
+        : el('p', { class: 'fridge-note' }, 'No critical or cold-chain medications listed in My Card.')
+    );
+
+    const bansBox = el('div', { class: 'fridge-box' },
+      el('h2', {}, '⛔ Top Safety Bans & CO Rule'),
+      el('ul', { class: 'fridge-list' },
+        ...sheet.bans.map((b) => el('li', {}, b)),
+        el('li', {}, 'NEVER run generators, gas stoves, grills, or hybrid cars indoors/garages — keep generators ≥20 ft from home.')
+      )
+    );
+
+    const shutoffsBox = el('div', { class: 'fridge-box' },
+      el('h2', {}, '🔧 Home Shutoffs & Documents'),
+      makeDl([
+        ['Gas shutoff:', sheet.shutoffs.gas],
+        ['Gas wrench:', sheet.shutoffs.gasTool],
+        ['Water main:', sheet.shutoffs.water],
+        ['Breaker panel:', sheet.shutoffs.breaker],
+        ['Docs pouch:', sheet.shutoffs.docs],
+        ['Spare key:', sheet.shutoffs.spareKey]
+      ]),
+      el('p', { class: 'fridge-note' }, 'Shut gas OFF ONLY if you smell gas, hear hissing, or see a broken pipe/fast meter.')
+    );
+
+    const contactsBox = el('div', { class: 'fridge-box' },
+      el('h2', {}, '☎️ Doctors, Pharmacy & Check-In'),
+      makeDl([
+        ['Pediatrician:', sheet.contacts.pediatrician],
+        ['OB / Spec.:', sheet.contacts.obDoctor],
+        ['Primary MD:', sheet.contacts.pcp],
+        ['Pharmacy:', sheet.contacts.pharmacy],
+        ['Out-of-state:', sheet.contacts.outOfStateContact],
+        ['Neighbor:', sheet.contacts.neighbor],
+        ['Evac ride:', sheet.contacts.evacRide]
+      ])
+    );
+
+    const meetupBox = el('div', { class: 'fridge-box' },
+      el('h2', {}, '📍 3-Tier Meetup & Evacuation Routes'),
+      makeDl([
+        ['Tier 1 (Home):', sheet.contacts.meetupHome],
+        ['Tier 2 (Local):', sheet.contacts.meetupNeighborhood],
+        ['Tier 3 (Away):', sheet.contacts.meetupOutOfArea],
+        ['Routes:', sheet.contacts.evacRoutes.length ? sheet.contacts.evacRoutes.join(' · Alt: ') : '—']
+      ])
+    );
+
+    const placeLine = (p) => {
+      const addr = [p.address, p.city, p.state].filter(Boolean).join(', ');
+      const bits = [
+        p.distanceMi !== null && p.distanceMi !== undefined ? fmtMi(p.distanceMi) : null,
+        addr || null,
+        p.phone || null,
+        p.pets === true ? 'Pets OK' : null,
+        p.ada === true ? 'ADA' : null
+      ].filter(Boolean);
+      return el('li', {}, el('strong', {}, p.name || 'Location'), bits.length ? ` — ${bits.join(' · ')}` : '');
+    };
+    const placesBox = el('div', { class: 'fridge-box' },
+      el('h2', {}, '🏥 Nearest Shelters & Hospitals'),
+      (sheet.localPlaces.shelters.length || sheet.localPlaces.hospitals.length)
+        ? el('ul', { class: 'fridge-list' },
+          ...sheet.localPlaces.shelters.map((p) => placeLine({ ...p, name: `Shelter: ${p.name}` })),
+          ...sheet.localPlaces.hospitals.map((p) => placeLine({ ...p, name: `Hospital: ${p.name}` }))
+        )
+        : el('p', { class: 'fridge-note' }, 'Enter your ZIP on Start while online (or pin places in Crisis Mode) to populate shelters and ERs.')
+    );
+
+    container.replaceChildren(
+      header,
+      hotlinesStrip,
+      el('div', { class: 'fridge-grid' },
+        el('div', { class: 'fridge-col' }, kidsBox, allergiesBox, medsBox, bansBox),
+        el('div', { class: 'fridge-col' }, shutoffsBox, contactsBox, meetupBox, placesBox)
+      )
+    );
+
+    container.setAttribute('aria-hidden', 'false');
+    document.documentElement.dataset.printMode = 'fridge';
+    window.addEventListener('afterprint', cleanupFridgePrint, { once: true });
+    fridgePrintCleanupTimer = setTimeout(cleanupFridgePrint, 60000);
+    window.print();
+  }
+
+  async function sharePlanWithPartner() {
+    if (typeof X.sharePlanBundle !== 'function') {
+      exportBackup();
+      return;
+    }
+    const includeMedical = document.getElementById('chk-export-medical')?.checked ?? true;
+    const bundle = S.exportBundle(state, intel, { includeMedical });
+    const text = includeMedical
+      ? 'Our household emergency plan (includes medical card). Import via Outage Prep Kit → Menu → Import Backup.'
+      : 'Our household emergency plan (medical details excluded). Import via Outage Prep Kit → Menu → Import Backup.';
+    try {
+      const res = await X.sharePlanBundle(bundle, { title: 'Household Emergency Plan', text });
+      if (res && res.cancelled) return;
+      if (res && res.shared) {
+        state.storageMeta.lastExportAt = new Date().toISOString();
+        persist(true);
+        refreshReadiness();
+        if (res.method === 'share') {
+          showToast(includeMedical ? 'Shared plan with partner' : 'Shared plan (medical details excluded)');
+        } else {
+          showToast(includeMedical ? 'Plan JSON downloaded to share' : 'Plan JSON downloaded (medical details excluded)');
+        }
+      } else {
+        showToast('Could not share or download plan file');
+      }
+    } catch {
+      showToast('Could not share plan file');
+    }
   }
 
   /* ==================== SERVICE WORKER & OFFLINE STATUS ==================== */
@@ -3552,6 +4205,7 @@
     const petDlg = document.getElementById('pet-dialog');
     const customItemDlg = document.getElementById('custom-item-dialog');
     const customPlaceDlg = document.getElementById('custom-place-dialog');
+    const photoViewerDlg = document.getElementById('photo-viewer-dialog');
 
     document.getElementById('btn-settings')?.addEventListener('click', () => {
       syncSettingsUI();
@@ -3641,6 +4295,20 @@
     });
     attachDialogCloseGuards(customItemDlg, () => {});
     attachDialogCloseGuards(customPlaceDlg, () => {});
+    attachDialogCloseGuards(photoViewerDlg, () => {
+      activePhotoSlot = null;
+      const imgEl = document.getElementById('photo-viewer-img');
+      if (imgEl) {
+        imgEl.removeAttribute('src');
+        imgEl.alt = '';
+      }
+    });
+    document.getElementById('btn-photo-viewer-delete')?.addEventListener('click', async () => {
+      const current = activePhotoSlot;
+      if (!current) return;
+      await handleDeleteShutoffPhoto(current.slotKey, current.label);
+      photoViewerDlg?.close();
+    });
 
     // Preset confirmation dialog
     presetDlg?.addEventListener('close', () => {
@@ -3696,7 +4364,9 @@
     });
     document.getElementById('btn-verify-cache')?.addEventListener('click', verifyOfflineCache);
 
-    // Export / Import
+    // Export / Import / Share / Calendar (.ics)
+    document.getElementById('btn-share-plan')?.addEventListener('click', sharePlanWithPartner);
+    document.getElementById('btn-export-ics')?.addEventListener('click', () => triggerIcsDownload(getP()));
     document.getElementById('btn-export-json')?.addEventListener('click', exportBackup);
     document.getElementById('input-import-json')?.addEventListener('change', (e) => {
       importBackup(e.target.files?.[0]);
@@ -3720,10 +4390,27 @@
         intel = I.loadIntel();
         zipProgressLog = [];
         showPresetChooser = false;
+        openPlaybooks.clear();
+        shutoffPhotos = {};
+        revokeAllPhotoUrls();
+        if (X.photoStore && typeof X.photoStore.clearAllPhotos === 'function') {
+          X.photoStore.clearAllPhotos().catch(() => {});
+        }
         applyTextScale(state.prefs.textScale);
+        syncSettingsUI();
         renderActiveView();
         refreshReadiness();
         showToast('All device data cleared');
+      }
+    });
+
+    window.addEventListener('pagehide', (e) => {
+      if (!e.persisted) revokeAllPhotoUrls();
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e.persisted && Object.keys(shutoffPhotos).length > 0 && photoUrls.size === 0) {
+        syncPhotoUrls();
+        if (state.view === 'crisis' || state.view === 'card') renderActiveView();
       }
     });
 
@@ -3735,6 +4422,9 @@
     ensureTimerLoop();
     setView(initialView, true);
     refreshReadiness();
+    loadShutoffPhotos().then(() => {
+      if (state.view === 'crisis' || state.view === 'card') renderActiveView();
+    });
 
     window.addEventListener('hashchange', () => {
       const h = (window.location.hash || '').replace(/^#/, '').toLowerCase();

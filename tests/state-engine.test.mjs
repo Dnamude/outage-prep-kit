@@ -676,4 +676,89 @@ describe('normalize, storage, import/export', () => {
     const ready = await S.getStorageReadiness(S.normalize({}), null);
     assert.ok(Array.isArray(ready.items) && ready.items.length === 5);
   });
+
+  test('STATE_V2_DEFAULT includes playbookChecked and normalize sanitizes it', () => {
+    assert.deepEqual(S.STATE_V2_DEFAULT.playbookChecked, {});
+    const longKey = 'step-' + 'x'.repeat(100);
+    const rawPlaybook = {
+      'power-1': true,
+      'quake-2': false,
+      'smoke-3': 'yes',
+      'water-4': 1,
+      '': true,
+      [longKey]: true
+    };
+    const st = S.normalize({ playbookChecked: rawPlaybook });
+    assert.deepEqual(st.playbookChecked, {
+      'power-1': true,
+      [longKey.slice(0, 80)]: true
+    });
+
+    const overLimit = {};
+    for (let i = 0; i < 250; i++) overLimit[`s-${i}`] = true;
+    const capped = S.normalize({ playbookChecked: overLimit });
+    assert.equal(Object.keys(capped.playbookChecked).length, 200);
+  });
+
+  test('exportBundle + importBundle round-trips playbookChecked (with and without medical) and resetAll clears it', () => {
+    const st = household(
+      [{ name: 'Dad', ageGroup: 'adult', meds: [S.makeMed({ name: 'Insulin' })] }],
+      {},
+      { state: { playbookChecked: { 'power-1': true, 'quake-3': true } } }
+    );
+    const full = S.exportBundle(st, null, { includeMedical: true });
+    const backFull = S.importBundle(JSON.stringify(full), TODAY);
+    assert.deepEqual(backFull.state.playbookChecked, { 'power-1': true, 'quake-3': true });
+
+    const lite = S.exportBundle(st, null, { includeMedical: false });
+    assert.deepEqual(lite.state.playbookChecked, { 'power-1': true, 'quake-3': true });
+    const backLite = S.importBundle(JSON.stringify(lite), TODAY);
+    assert.deepEqual(backLite.state.playbookChecked, { 'power-1': true, 'quake-3': true });
+
+    const mem = memStorage({ prep_kit_state_v2: JSON.stringify(st) });
+    const reset = S.resetAll(mem);
+    assert.deepEqual(reset.playbookChecked, {});
+  });
 });
+
+describe('data.js 2026.12.3 updates', () => {
+  test('version is 2026.12.3, all 92 items intact, and t0-06 includes Cyber/Banking/Cloud Lockout setup', () => {
+    assert.equal(DATA.version, '2026.12.3');
+    assert.equal(DATA.items.length, 92);
+    const t006 = DATA.items.find((i) => i.id === 't0-06');
+    assert.ok(t006);
+    assert.equal(t006.title, 'Print the Offline Recovery Folder');
+    const txt = t006.runs.map((r) => r.t).join('');
+    assert.match(txt, /2 separate banks/i);
+    assert.match(txt, /email\/domain recovery path/i);
+    assert.match(txt, /encrypted USB/i);
+    assert.match(txt, /Emergency Kit/i);
+    assert.match(txt, /2FA recovery codes/i);
+    assert.match(txt, /Equifax, Experian, TransUnion/);
+  });
+
+  test('Appendix A4.6 includes 10-Minute Cyber, Banking & Cloud Lockout Mini-Checklist', () => {
+    const a4 = DATA.appendices[0].sections.find((s) => s.id === 'A4');
+    assert.ok(a4);
+    const a46Idx = a4.blocks.findIndex((b) => b.type === 'h3' && b.id === 'A4.6');
+    assert.ok(a46Idx >= 0);
+    const a46Blocks = a4.blocks.slice(a46Idx);
+    const text = a46Blocks.map((b) => (b.runs ? b.runs.map((r) => r.t).join('') : b.lines ? b.lines.map((l) => l.runs.map((r) => r.t).join('')).join(' ') : b.text || '')).join('\n');
+    assert.match(text, /10-Minute Cyber, Banking & Cloud Lockout Mini-Checklist/);
+    assert.match(text, /Two-Bank \/ Two-Network Redundancy/);
+    assert.match(text, /Printed 2FA Backup Codes & Primary Email\/Domain Recovery/);
+    assert.match(text, /Local Encrypted Copies of Vital Records/);
+    assert.match(text, /Password Manager Emergency Kit & Partner Access/);
+    assert.match(text, /Proactive Credit Freezes/);
+  });
+
+  test('Appendix B3 headings broadened while preserving clinical age safety thresholds', () => {
+    const b3 = DATA.appendices[1].sections.find((s) => s.id === 'B3');
+    assert.ok(b3);
+    assert.equal(b3.title, 'B3. Infants (<1 yr) & Toddlers (1–3 yrs) Module');
+    const b31 = b3.blocks.find((b) => b.type === 'h3' && b.id === 'B3.1');
+    assert.ok(b31);
+    assert.equal(b31.text, 'B3.1 Infant Feeding (<1 yr) — Breastfeeding vs. Formula Paths (2-Week Supply)');
+  });
+});
+

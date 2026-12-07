@@ -1,5 +1,5 @@
 /* Offline-First Service Worker — Emergency & Cyber Outage Prep Kit */
-const CACHE_NAME = 'prep-kit-offline-v2026.12.5';
+const CACHE_NAME = 'prep-kit-offline-v2026.12.6';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const PRECACHE_ASSETS = [
   './data.js',
   './state-engine.js',
   './local-intel.js',
+  './kit-extras.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon.svg',
